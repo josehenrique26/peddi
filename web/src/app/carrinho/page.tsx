@@ -1,9 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -27,19 +27,27 @@ import {
   formatarTelefone,
   plural,
 } from "@/lib/format";
-import { supabase } from "@/lib/supabase";
+import { isSupabaseConfigured } from "@/lib/supabase";
 import {
   checkoutSchema,
   type CheckoutFormData,
   OPCOES_PAGAMENTO,
 } from "@/schemas/address";
 import { listarProdutosDaLoja, obterLojaPorId } from "@/services/cardapio";
+import {
+  criarPedidoCliente,
+  ErroSessaoExigida,
+  obterSessaoCliente,
+} from "@/services/pedidos";
 import { consultarViaCep } from "@/services/viacep";
 import { useCarrinho } from "@/stores/cart-store";
 
-// Rota: /carrinho — Resumo completo dos itens com taxa real da loja + formulário de checkout
+const CHAVE_RASCUNHO_CHECKOUT = "peddi-rascunho-checkout";
+
+// Rota: /carrinho — Resumo completo do carrinho + checkout validado e criação do pedido
 export default function CarrinhoPage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { avisar } = useToast();
 
   const lojaId = useCarrinho((state) => state.lojaId);
@@ -49,10 +57,16 @@ export default function CarrinhoPage() {
   const removerItem = useCarrinho((state) => state.removerItem);
   const limparCarrinho = useCarrinho((state) => state.limparCarrinho);
 
-  const [carregando, setCarregando] = useState(false);
   const [buscandoCep, setBuscandoCep] = useState(false);
+  const [erroEnvio, setErroEnvio] = useState<string>("");
   const [confirmarLimpeza, setConfirmarLimpeza] = useState(false);
   const ultimoCepConsultadoRef = useRef<string>("");
+  const preencheuPerfilRef = useRef(false);
+
+  const { data: sessao } = useQuery({
+    queryKey: ["sessao-cliente-checkout"],
+    queryFn: obterSessaoCliente,
+  });
 
   const { data: loja } = useQuery({
     queryKey: ["checkout-loja", lojaId],
@@ -99,6 +113,36 @@ export default function CarrinhoPage() {
       formaPagamento: "pix",
     },
   });
+
+  // Restaura eventual rascunho salvo antes de redirecionar para /login e pré-preenche nome/telefone do perfil
+  useEffect(() => {
+    try {
+      const rascunhoStr = window.sessionStorage.getItem(CHAVE_RASCUNHO_CHECKOUT);
+      if (rascunhoStr) {
+        const rascunho = JSON.parse(rascunhoStr) as Partial<CheckoutFormData>;
+        for (const [campo, valor] of Object.entries(rascunho)) {
+          if (typeof valor === "string" && valor) {
+            setValue(campo as keyof CheckoutFormData, valor);
+          }
+        }
+        window.sessionStorage.removeItem(CHAVE_RASCUNHO_CHECKOUT);
+      }
+    } catch {
+      // Ignora caso sessionStorage esteja indisponível
+    }
+  }, [setValue]);
+
+  useEffect(() => {
+    if (!sessao?.autenticado || preencheuPerfilRef.current) return;
+    preencheuPerfilRef.current = true;
+
+    if (sessao.nome && !getValues("nome")) {
+      setValue("nome", sessao.nome);
+    }
+    if (sessao.telefone && !getValues("telefone")) {
+      setValue("telefone", sessao.telefone);
+    }
+  }, [sessao, getValues, setValue]);
 
   async function buscarCep(cepDigitado: string, forcar = false) {
     const digitos = apenasDigitos(cepDigitado);
@@ -150,53 +194,56 @@ export default function CarrinhoPage() {
     setFocus(resultado.logradouro ? "numero" : "logradouro");
   }
 
-  async function onSubmit(data: CheckoutFormData) {
-    if (itens.length === 0) return;
-
+  function redirecionarParaLoginSalvandoRascunho() {
     try {
-      setCarregando(true);
-
-      const { data: pedido, error: erroPedido } = await supabase
-        .from("orders")
-        .insert({
-          establishment_id: loja?.id ?? null,
-          nome_cliente: data.nome,
-          telefone: data.telefone,
-          cep: data.cep,
-          endereco: `${data.logradouro}, ${data.numero}`,
-          bairro: data.bairro,
-          cidade: data.cidade,
-          complemento: data.complemento || null,
-          forma_pagamento: data.formaPagamento,
-          subtotal: totais.subtotal,
-          taxa_entrega: totais.taxaEntrega,
-          total: totais.total,
-          status: "recebido",
-        })
-        .select()
-        .single();
-
-      if (erroPedido) throw erroPedido;
-
-      const itensDoPedido = itens.map((item) => ({
-        order_id: pedido.id,
-        product_id: item.produtoId,
-        nome_produto: item.nome,
-        quantidade: item.quantidade,
-        preco_unitario: item.preco,
-        observacao: item.observacao || null,
-      }));
-
-      await supabase.from("order_items").insert(itensDoPedido);
-
-      limparCarrinho();
-      router.push(`/pedidos/${pedido.id}`);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Não foi possível enviar o pedido.";
-      avisar(`Erro ao finalizar pedido: ${msg}`, "err");
-    } finally {
-      setCarregando(false);
+      window.sessionStorage.setItem(
+        CHAVE_RASCUNHO_CHECKOUT,
+        JSON.stringify(getValues()),
+      );
+    } catch {
+      // Continua mesmo sem sessionStorage
     }
+    avisar("Entre na sua conta para finalizar o pedido.", "info");
+    router.push("/login?redirectTo=/carrinho");
+  }
+
+  const criarPedidoMutation = useMutation({
+    mutationFn: (dados: CheckoutFormData) =>
+      criarPedidoCliente({
+        lojaId: loja?.id ?? lojaId,
+        itens,
+        dados,
+        totais,
+      }),
+    onSuccess: (pedido) => {
+      limparCarrinho();
+      queryClient.invalidateQueries({ queryKey: ["meus-pedidos"] });
+      avisar(`Pedido ${pedido.codigoCurto} enviado com sucesso!`);
+      router.push(`/pedidos/${pedido.id}?novo=1`);
+    },
+    onError: (err: unknown) => {
+      if (err instanceof ErroSessaoExigida) {
+        redirecionarParaLoginSalvandoRascunho();
+        return;
+      }
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Não foi possível registrar o pedido agora. Tente novamente.";
+      setErroEnvio(msg);
+      avisar(msg, "err");
+    },
+  });
+
+  function onSubmit(dados: CheckoutFormData) {
+    setErroEnvio("");
+
+    if (isSupabaseConfigured && sessao && !sessao.autenticado) {
+      redirecionarParaLoginSalvandoRascunho();
+      return;
+    }
+
+    criarPedidoMutation.mutate(dados);
   }
 
   function handleRemoverItem(produtoId: string, nome: string) {
@@ -226,6 +273,9 @@ export default function CarrinhoPage() {
       </div>
     );
   }
+
+  const enviando = criarPedidoMutation.isPending;
+  const requerLogin = isSupabaseConfigured && sessao !== undefined && !sessao.autenticado;
 
   return (
     <div className="container" style={{ paddingBottom: 48 }}>
@@ -360,6 +410,30 @@ export default function CarrinhoPage() {
           noValidate
         >
           <h2 style={{ fontSize: "1.2rem", marginBottom: 14 }}>Dados para entrega</h2>
+
+          {requerLogin && (
+            <div className="banner bn-info" role="status" style={{ marginBottom: 14 }}>
+              <Icon name="key" size={18} />
+              <div>
+                Entre na sua conta para finalizar o pedido. Seus itens e endereço preenchido
+                serão mantidos.{" "}
+                <button
+                  type="button"
+                  className="linkish"
+                  onClick={redirecionarParaLoginSalvandoRascunho}
+                >
+                  Entrar agora
+                </button>
+              </div>
+            </div>
+          )}
+
+          {erroEnvio && (
+            <div className="banner bn-err" role="alert" style={{ marginBottom: 14 }}>
+              <Icon name="alert" size={18} />
+              <div>{erroEnvio}</div>
+            </div>
+          )}
 
           <div className="field">
             <label htmlFor="chk-nome">
@@ -584,10 +658,14 @@ export default function CarrinhoPage() {
 
           <button
             type="submit"
-            disabled={carregando || temItemIndisponivel || (loja ? !loja.ativo : false)}
+            disabled={enviando || temItemIndisponivel || (loja ? !loja.ativo : false)}
             className="btn btn-primary btn-lg btn-block"
           >
-            {carregando ? "Enviando pedido..." : `Confirmar pedido · ${brl(totais.total)}`}
+            {enviando
+              ? "Enviando pedido..."
+              : requerLogin
+                ? `Entrar e finalizar · ${brl(totais.total)}`
+                : `Confirmar pedido · ${brl(totais.total)}`}
           </button>
         </form>
       </div>
