@@ -21,6 +21,16 @@ export const ESTADOS_EM_ANDAMENTO_CLIENTE = new Set([
   "bloqueado",
 ]);
 
+export const ESTADOS_CANCELAVEIS_PELO_CLIENTE = new Set([
+  "recebido",
+  "em_preparo",
+]);
+
+/** Verifica se o cliente ainda pode cancelar o pedido (apenas em 'recebido' ou 'em_preparo'). */
+export function podeClienteCancelar(status: string): boolean {
+  return ESTADOS_CANCELAVEIS_PELO_CLIENTE.has(status);
+}
+
 export const CHAVE_PEDIDOS_DEMO_CLIENTE = "peddi-demo-pedidos-cliente";
 
 export class ErroSessaoExigida extends Error {
@@ -349,4 +359,77 @@ export async function obterPedidoDetalhadoCliente(
 
   if (erroBasico) throw erroBasico;
   return (basico as PedidoClienteRecord | null) ?? null;
+}
+
+/**
+ * Cancela um pedido do próprio cliente enquanto o status ainda for 'recebido' ou 'em_preparo'.
+ * Respeita a política RLS `orders_update_by_role` e aciona `trg_historico_pedido` automaticamente.
+ */
+export async function cancelarPedidoCliente(
+  pedidoId: string,
+  motivo?: string,
+): Promise<void> {
+  const motivoLimpo = motivo?.trim().slice(0, 140) || "Cancelado pelo cliente";
+
+  if (!isSupabaseConfigured) {
+    const todos = await listarPedidosDoCliente();
+    const alvo = todos.find((p) => p.id === pedidoId);
+    if (!alvo) throw new Error("Pedido não encontrado.");
+    if (!podeClienteCancelar(alvo.status)) {
+      throw new Error("Este pedido já avançou e não pode mais ser cancelado.");
+    }
+
+    const agora = new Date().toISOString();
+    const atualizado: OrderRecord = {
+      ...alvo,
+      status: "cancelado",
+      motivo_falha: motivoLimpo,
+      order_history: [
+        ...(alvo.order_history ?? []),
+        {
+          id: `hist_cancel_${Date.now()}`,
+          order_id: alvo.id,
+          de_status: alvo.status,
+          para_status: "cancelado",
+          autor_rotulo: "Cliente",
+          nota: motivoLimpo,
+          alterado_em: agora,
+        },
+      ],
+    };
+
+    const locais = lerPedidosDemoLocais().filter((p) => p.id !== pedidoId);
+    salvarPedidosDemoLocais([atualizado, ...locais]);
+    return;
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new ErroSessaoExigida();
+  }
+
+  const { data: atualizado, error } = await supabase
+    .from("orders")
+    .update({
+      status: "cancelado",
+      motivo_falha: motivoLimpo,
+    })
+    .eq("id", pedidoId)
+    .eq("client_id", user.id)
+    .in("status", ["recebido", "em_preparo"])
+    .select("id, status")
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(error.message || "Não foi possível cancelar o pedido.");
+  }
+
+  if (!atualizado) {
+    throw new Error(
+      "Este pedido já avançou no preparo e não pode mais ser cancelado pelo aplicativo.",
+    );
+  }
 }

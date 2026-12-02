@@ -1,8 +1,9 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { BadgeStatus } from "@/components/BadgeStatus";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
@@ -11,13 +12,16 @@ import {
   LinhaDoTempoPedido,
 } from "@/components/OrderTracker";
 import { StatusEntregaBanner } from "@/components/StatusEntregaBanner";
+import { useToast } from "@/components/ToastProvider";
 import { TotalsBox } from "@/components/TotalsBox";
 import { usePedidoDetalhe } from "@/hooks/usePedidoDetalhe";
 import { brl, codigoPedidoCurto, quando } from "@/lib/format";
 import { PAGAMENTOS_ROTULO } from "@/lib/reports";
 import {
+  cancelarPedidoCliente,
   formatarEnderecoPedido,
   nomeItemDoPedido,
+  podeClienteCancelar,
 } from "@/services/pedidos";
 
 const ESTADOS_FORA_DA_BARRA = new Set([
@@ -29,10 +33,36 @@ const ESTADOS_FORA_DA_BARRA = new Set([
 function ConteudoDetalhePedido() {
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
+  const { avisar } = useToast();
+
   const pedidoId = params?.id ?? "";
   const recemCriado = searchParams.get("novo") === "1";
 
   const { data: pedido, isLoading, error } = usePedidoDetalhe(pedidoId);
+
+  const [modalCancelarAberto, setModalCancelarAberto] = useState(false);
+  const [motivoCancelamento, setMotivoCancelamento] = useState("");
+
+  const cancelarMutation = useMutation({
+    mutationFn: () => cancelarPedidoCliente(pedidoId, motivoCancelamento),
+    onSuccess: () => {
+      setModalCancelarAberto(false);
+      setMotivoCancelamento("");
+      queryClient.invalidateQueries({ queryKey: ["pedido-detalhe", pedidoId] });
+      queryClient.invalidateQueries({ queryKey: ["meus-pedidos"] });
+      avisar("Pedido cancelado com sucesso.", "info");
+    },
+    onError: (err: unknown) => {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Não foi possível cancelar o pedido.";
+      setModalCancelarAberto(false);
+      queryClient.invalidateQueries({ queryKey: ["pedido-detalhe", pedidoId] });
+      avisar(msg, "err");
+    },
+  });
 
   if (isLoading) {
     return (
@@ -68,6 +98,12 @@ function ConteudoDetalhePedido() {
     typeof pedido.subtotal === "number" && pedido.subtotal > 0
       ? pedido.subtotal
       : Math.max(0, pedido.total - (pedido.taxa_entrega || 0));
+
+  const cancelavel = podeClienteCancelar(pedido.status);
+  const bloqueadoParaCancelamento =
+    pedido.status === "pronto" ||
+    pedido.status === "saiu_para_entrega" ||
+    pedido.status === "em_entrega";
 
   return (
     <div className="container stack" style={{ maxWidth: 820, paddingBottom: 48, gap: 16 }}>
@@ -193,6 +229,93 @@ function ConteudoDetalhePedido() {
           <LinhaDoTempoPedido pedido={pedido} />
         </section>
       </div>
+
+      {/* Ações de cancelamento pelo cliente (apenas em recebido ou em_preparo) */}
+      {cancelavel && (
+        <section className="panel row between" aria-label="Opções de cancelamento">
+          <div>
+            <div className="strong">Precisa desistir do pedido?</div>
+            <p className="muted small" style={{ margin: "2px 0 0" }}>
+              O cancelamento é permitido enquanto o pedido estiver aguardando confirmação ou em
+              preparo.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={() => setModalCancelarAberto(true)}
+          >
+            <Icon name="ban" size={16} /> Cancelar pedido
+          </button>
+        </section>
+      )}
+
+      {bloqueadoParaCancelamento && (
+        <p className="muted small center" style={{ margin: 0 }}>
+          O preparo já foi concluído — o cancelamento pelo aplicativo não está mais disponível
+          nesta etapa.
+        </p>
+      )}
+
+      {/* Modal de confirmação de cancelamento com motivo opcional */}
+      {modalCancelarAberto && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-cancelar-titulo"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !cancelarMutation.isPending) {
+              setModalCancelarAberto(false);
+            }
+          }}
+        >
+          <div className="modal-box" style={{ maxWidth: 460 }}>
+            <div className="m-hd">
+              <h3 id="modal-cancelar-titulo">Cancelar o pedido {codigo}?</h3>
+            </div>
+            <div className="m-bd stack" style={{ gap: 12 }}>
+              <p className="muted" style={{ margin: 0 }}>
+                Esta ação encerra o pedido imediatamente e avisa o estabelecimento. Não será
+                possível desfazer depois de confirmar.
+              </p>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label htmlFor="motivo-cancelamento">
+                  Motivo do cancelamento (opcional)
+                </label>
+                <input
+                  id="motivo-cancelamento"
+                  type="text"
+                  maxLength={140}
+                  value={motivoCancelamento}
+                  onChange={(e) => setMotivoCancelamento(e.target.value)}
+                  placeholder="Ex.: Errei o endereço, mudei de ideia..."
+                />
+              </div>
+            </div>
+            <div className="m-ft">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={cancelarMutation.isPending}
+                onClick={() => setModalCancelarAberto(false)}
+              >
+                Manter pedido
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger-solid"
+                disabled={cancelarMutation.isPending}
+                onClick={() => cancelarMutation.mutate()}
+              >
+                {cancelarMutation.isPending
+                  ? "Cancelando..."
+                  : "Confirmar cancelamento"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
