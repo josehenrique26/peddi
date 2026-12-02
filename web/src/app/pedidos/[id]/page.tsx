@@ -10,6 +10,7 @@ import {
   BarraEtapasPedido,
   LinhaDoTempoPedido,
 } from "@/components/OrderTracker";
+import { StatusEntregaBanner } from "@/components/StatusEntregaBanner";
 import { TotalsBox } from "@/components/TotalsBox";
 import { usePedidoDetalhe } from "@/hooks/usePedidoDetalhe";
 import { brl, codigoPedidoCurto, quando } from "@/lib/format";
@@ -68,8 +69,6 @@ function ConteudoDetalhePedido() {
       ? pedido.subtotal
       : Math.max(0, pedido.total - (pedido.taxa_entrega || 0));
 
-  const saiuParaEntrega = pedido.status === "saiu_para_entrega";
-
   return (
     <div className="container stack" style={{ maxWidth: 820, paddingBottom: 48, gap: 16 }}>
       <div>
@@ -99,19 +98,7 @@ function ConteudoDetalhePedido() {
         </div>
       )}
 
-      {saiuParaEntrega && pedido.codigo_entrega && (
-        <div className="codebox" role="region" aria-label="Código de confirmação da entrega">
-          <div>
-            <div className="codebox-label">Código de confirmação da entrega</div>
-            <div className="codebox-note">
-              Informe este código ao entregador apenas quando receber os seus produtos.
-            </div>
-          </div>
-          <div className="code" aria-label={pedido.codigo_entrega.split("").join(" ")}>
-            {pedido.codigo_entrega}
-          </div>
-        </div>
-      )}
+      <StatusEntregaBanner pedido={pedido} />
 
       {/* Barra de progresso das 5 etapas */}
       {!ESTADOS_FORA_DA_BARRA.has(pedido.status) && (
