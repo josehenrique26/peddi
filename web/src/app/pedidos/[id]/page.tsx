@@ -1,82 +1,228 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/lib/supabase";
-import { BadgeStatus } from "@/components/BadgeStatus";
-import { useParams } from "next/navigation";
+import { Suspense } from "react";
 import Link from "next/link";
+import { useParams, useSearchParams } from "next/navigation";
+import { BadgeStatus } from "@/components/BadgeStatus";
+import { EmptyState } from "@/components/EmptyState";
+import { Icon } from "@/components/Icon";
+import {
+  BarraEtapasPedido,
+  LinhaDoTempoPedido,
+} from "@/components/OrderTracker";
+import { TotalsBox } from "@/components/TotalsBox";
+import { usePedidoDetalhe } from "@/hooks/usePedidoDetalhe";
+import { brl, codigoPedidoCurto, quando } from "@/lib/format";
+import { PAGAMENTOS_ROTULO } from "@/lib/reports";
+import {
+  formatarEnderecoPedido,
+  nomeItemDoPedido,
+} from "@/services/pedidos";
 
-// Rota: /pedidos/[id] — Acompanhamento do pedido e exibição do código de 4 dígitos
-export default function DetalhesPedidoPage() {
-  const { id } = useParams<{ id: string }>();
+const ESTADOS_FORA_DA_BARRA = new Set([
+  "cancelado",
+  "rejeitado",
+  "nao_concluido",
+]);
 
-  const { data: pedido, isLoading } = useQuery({
-    queryKey: ["pedido", id],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("orders")
-        .select("*, order_items(*, products(*))")
-        .eq("id", id)
-        .single();
-      if (error) throw error;
-      return data;
-    },
-    refetchInterval: 3000, // polling a cada 3s para pegar a alteração de status
-  });
+function ConteudoDetalhePedido() {
+  const params = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
+  const pedidoId = params?.id ?? "";
+  const recemCriado = searchParams.get("novo") === "1";
 
-  if (isLoading) return <p className="text-center py-12 text-gray-500">Carregando detalhes do pedido...</p>;
-  if (!pedido) return <p className="text-center py-12 text-red-500">Pedido não encontrado.</p>;
+  const { data: pedido, isLoading, error } = usePedidoDetalhe(pedidoId);
+
+  if (isLoading) {
+    return (
+      <div className="container" style={{ maxWidth: 820 }}>
+        <div className="panel center muted" style={{ padding: "48px 20px" }}>
+          Carregando detalhes do pedido...
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !pedido) {
+    return (
+      <div className="container narrow">
+        <EmptyState
+          icone="search"
+          titulo="Pedido não encontrado"
+          descricao="Este pedido não existe ou pertence a outra conta."
+          acao={
+            <Link href="/pedidos" className="btn btn-primary">
+              <Icon name="receipt" size={16} /> Voltar para meus pedidos
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
+
+  const codigo = codigoPedidoCurto(pedido);
+  const nomeLoja = pedido.establishments?.nome || "Estabelecimento";
+  const itens = pedido.order_items ?? [];
+  const subtotalCalculado =
+    typeof pedido.subtotal === "number" && pedido.subtotal > 0
+      ? pedido.subtotal
+      : Math.max(0, pedido.total - (pedido.taxa_entrega || 0));
 
   const saiuParaEntrega = pedido.status === "saiu_para_entrega";
 
   return (
-    <div className="max-w-xl mx-auto space-y-6">
-      <Link href="/pedidos" className="text-sm font-semibold text-orange-600 hover:underline">
-        &larr; Voltar para meus pedidos
-      </Link>
+    <div className="container stack" style={{ maxWidth: 820, paddingBottom: 48, gap: 16 }}>
+      <div>
+        <Link href="/pedidos" className="btn btn-ghost btn-sm">
+          <Icon name="back" size={15} /> Meus pedidos
+        </Link>
+      </div>
 
-      <div className="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <span className="text-xs font-bold text-gray-400">PEDIDO</span>
-            <h1 className="text-xl font-black text-gray-900">
-              #{pedido.id.slice(0, 8).toUpperCase()}
-            </h1>
-          </div>
-          <BadgeStatus status={pedido.status} />
+      {/* Cabeçalho do pedido */}
+      <div className="row between">
+        <div>
+          <h1 style={{ fontSize: "2rem" }}>{codigo}</h1>
+          <p className="muted small" style={{ margin: "4px 0 0" }}>
+            {nomeLoja} · feito {quando(pedido.created_at)}
+          </p>
         </div>
+        <BadgeStatus status={pedido.status} />
+      </div>
 
-        {/* Bloco de Código de Confirmação (Só aparece quando Saiu para entrega) */}
-        {saiuParaEntrega && pedido.codigo_entrega && (
-          <div className="bg-orange-50 border-2 border-orange-400 p-5 rounded-2xl text-center space-y-2">
-            <span className="text-xs font-black uppercase text-orange-800 tracking-wider">
-              Código de Confirmação da Entrega
-            </span>
-            <div className="text-5xl font-mono font-black text-orange-600 tracking-widest py-1">
-              {pedido.codigo_entrega}
-            </div>
-            <p className="text-xs text-orange-900 font-medium">
-              Informe estes 4 dígitos ao entregador apenas quando receber sua encomenda.
-            </p>
+      {recemCriado && pedido.status === "recebido" && (
+        <div className="banner bn-ok" role="status">
+          <Icon name="checkc" size={20} />
+          <div>
+            <strong>Pedido enviado para {nomeLoja}!</strong> Esta página atualiza sozinha
+            conforme o preparo e a entrega avançam.
           </div>
+        </div>
+      )}
+
+      {saiuParaEntrega && pedido.codigo_entrega && (
+        <div className="codebox" role="region" aria-label="Código de confirmação da entrega">
+          <div>
+            <div className="codebox-label">Código de confirmação da entrega</div>
+            <div className="codebox-note">
+              Informe este código ao entregador apenas quando receber os seus produtos.
+            </div>
+          </div>
+          <div className="code" aria-label={pedido.codigo_entrega.split("").join(" ")}>
+            {pedido.codigo_entrega}
+          </div>
+        </div>
+      )}
+
+      {/* Barra de progresso das 5 etapas */}
+      {!ESTADOS_FORA_DA_BARRA.has(pedido.status) && (
+        <section className="panel" aria-label="Etapas do pedido">
+          <BarraEtapasPedido
+            status={pedido.status}
+            historico={pedido.order_history}
+          />
+        </section>
+      )}
+
+      {/* Itens comprados e resumo financeiro */}
+      <section className="panel" aria-labelledby="titulo-itens-pedido">
+        <h2 id="titulo-itens-pedido" style={{ fontSize: "1.15rem", marginBottom: 12 }}>
+          Itens do pedido
+        </h2>
+
+        {itens.length > 0 ? (
+          <div style={{ overflowX: "auto", marginBottom: 14 }}>
+            <table className="tbl tbl-resp">
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th className="right">Qtd.</th>
+                  <th className="right">Unitário</th>
+                  <th className="right">Subtotal</th>
+                </tr>
+              </thead>
+              <tbody>
+                {itens.map((item) => (
+                  <tr key={item.id}>
+                    <td data-label="Item">
+                      <span className="strong">{nomeItemDoPedido(item)}</span>
+                      {item.observacao && (
+                        <div className="muted small">Obs.: {item.observacao}</div>
+                      )}
+                    </td>
+                    <td className="right" data-label="Qtd.">
+                      {item.quantidade}
+                    </td>
+                    <td className="right" data-label="Unitário">
+                      {brl(item.preco_unitario)}
+                    </td>
+                    <td className="right strong" data-label="Subtotal">
+                      {brl(item.preco_unitario * item.quantidade)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="muted small" style={{ marginBottom: 12 }}>
+            Itens registrados no valor total abaixo.
+          </p>
         )}
 
-        <div className="pt-4 border-t border-gray-100 text-sm space-y-2">
-          <p className="text-gray-600">
-            <strong>Endereço:</strong> {pedido.endereco} — {pedido.bairro}
-          </p>
-          <p className="text-gray-600">
-            <strong>Pagamento:</strong> {pedido.forma_pagamento?.toUpperCase()}
-          </p>
-          <p className="text-gray-600">
-            <strong>Total:</strong>{" "}
-            {(pedido.total / 100).toLocaleString("pt-BR", {
-              style: "currency",
-              currency: "BRL",
-            })}
-          </p>
-        </div>
+        <TotalsBox
+          subtotal={subtotalCalculado}
+          taxaEntrega={pedido.taxa_entrega || 0}
+        />
+      </section>
+
+      {/* Dados de entrega e histórico cronológico lado a lado no desktop */}
+      <div className="two-col">
+        <section className="panel" aria-labelledby="titulo-entrega-pedido">
+          <h2 id="titulo-entrega-pedido" style={{ fontSize: "1.15rem", marginBottom: 12 }}>
+            Dados da entrega
+          </h2>
+          <dl className="kv" style={{ margin: 0 }}>
+            <dt>Cliente</dt>
+            <dd>{pedido.nome_cliente}</dd>
+
+            <dt>Telefone</dt>
+            <dd>{pedido.telefone}</dd>
+
+            <dt>Endereço</dt>
+            <dd>{formatarEnderecoPedido(pedido)}</dd>
+
+            <dt>Pagamento</dt>
+            <dd>
+              {PAGAMENTOS_ROTULO[pedido.forma_pagamento] ??
+                pedido.forma_pagamento?.toUpperCase()}
+            </dd>
+          </dl>
+        </section>
+
+        <section className="panel" aria-labelledby="titulo-historico-pedido">
+          <h2 id="titulo-historico-pedido" style={{ fontSize: "1.15rem", marginBottom: 12 }}>
+            Linha do tempo
+          </h2>
+          <LinhaDoTempoPedido pedido={pedido} />
+        </section>
       </div>
     </div>
+  );
+}
+
+// Rota: /pedidos/[id] — Acompanhamento detalhado do pedido em tempo real
+export default function DetalhesPedidoPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="container" style={{ maxWidth: 820 }}>
+          <div className="panel center muted" style={{ padding: "48px 20px" }}>
+            Carregando acompanhamento...
+          </div>
+        </div>
+      }
+    >
+      <ConteudoDetalhePedido />
+    </Suspense>
   );
 }

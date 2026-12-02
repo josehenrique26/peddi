@@ -306,3 +306,47 @@ export async function listarPedidosDoCliente(): Promise<PedidoClienteRecord[]> {
   if (erroBasico) throw erroBasico;
   return (basico ?? []) as PedidoClienteRecord[];
 }
+
+/** Formata o endereço completo de entrega do pedido em linha única legível. */
+export function formatarEnderecoPedido(pedido: OrderRecord): string {
+  const partes = [pedido.endereco];
+  if (pedido.complemento) partes.push(pedido.complemento);
+  if (pedido.bairro) partes.push(pedido.bairro);
+  if (pedido.cidade) partes.push(pedido.cidade);
+  if (pedido.cep) partes.push(`CEP ${pedido.cep}`);
+  return partes.filter(Boolean).join(" · ");
+}
+
+/** Busca um pedido específico com seus itens, histórico de transições e dados básicos da loja. */
+export async function obterPedidoDetalhadoCliente(
+  pedidoId: string,
+): Promise<PedidoClienteRecord | null> {
+  if (!pedidoId) return null;
+
+  if (!isSupabaseConfigured) {
+    const todos = await listarPedidosDoCliente();
+    return todos.find((p) => p.id === pedidoId || p.codigo_curto === pedidoId) ?? null;
+  }
+
+  const { data, error } = await supabase
+    .from("orders")
+    .select(
+      "*, establishments(nome, slug), order_items(*, products(nome, preco)), order_history(*)",
+    )
+    .eq("id", pedidoId)
+    .maybeSingle();
+
+  if (!error && data) {
+    return data as PedidoClienteRecord;
+  }
+
+  // Fallback caso order_history ou establishments ainda não estejam disponíveis na consulta relacional
+  const { data: basico, error: erroBasico } = await supabase
+    .from("orders")
+    .select("*, order_items(*, products(nome, preco))")
+    .eq("id", pedidoId)
+    .maybeSingle();
+
+  if (erroBasico) throw erroBasico;
+  return (basico as PedidoClienteRecord | null) ?? null;
+}
