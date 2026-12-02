@@ -1230,6 +1230,12 @@ button.oid {
   .kanban { grid-template-columns: 1fr; overflow-x: visible; }
   .kcol-lista { max-height: none; }
   .busca { max-width: none; }
+  .tbl-resp thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .tbl-resp, .tbl-resp tbody, .tbl-resp tr, .tbl-resp td { display: block; width: 100%; }
+  .tbl-resp tr { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .tbl-resp tr:last-child { border-bottom: 0; }
+  .tbl-resp td { border: 0; padding: 4px 0; display: flex; justify-content: space-between; gap: 12px; align-items: center; text-align: right; }
+  .tbl-resp td::before { content: attr(data-label); color: var(--muted); font-size: 0.82rem; font-weight: 650; text-align: left; }
 }
 @media (max-width: 640px) {
   .two, .config-form .two { grid-template-columns: 1fr; }
