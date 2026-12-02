@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
@@ -21,13 +20,15 @@ import {
   MAX_QUANTIDADE_POR_ITEM,
   totalDaLinha,
 } from "@/lib/carrinho";
-import { brl, plural } from "@/lib/format";
-import { checkoutSchema } from "@/lib/schemas";
+import { brl, formatarCep, formatarTelefone, plural } from "@/lib/format";
 import { supabase } from "@/lib/supabase";
+import {
+  checkoutSchema,
+  type CheckoutFormData,
+  OPCOES_PAGAMENTO,
+} from "@/schemas/address";
 import { listarProdutosDaLoja, obterLojaPorId } from "@/services/cardapio";
 import { useCarrinho } from "@/stores/cart-store";
-
-type CheckoutFormData = z.infer<typeof checkoutSchema>;
 
 // Rota: /carrinho — Resumo completo dos itens com taxa real da loja + formulário de checkout
 export default function CarrinhoPage() {
@@ -72,7 +73,16 @@ export default function CarrinhoPage() {
     formState: { errors },
   } = useForm<CheckoutFormData>({
     resolver: zodResolver(checkoutSchema),
+    mode: "onTouched",
     defaultValues: {
+      nome: "",
+      telefone: "",
+      cep: "",
+      logradouro: "",
+      numero: "",
+      bairro: "",
+      cidade: "",
+      complemento: "",
       formaPagamento: "pix",
     },
   });
@@ -312,11 +322,17 @@ export default function CarrinhoPage() {
             <input
               id="chk-nome"
               type="text"
+              autoComplete="name"
               placeholder="Ex.: Maria Silva"
               aria-invalid={Boolean(errors.nome)}
+              aria-describedby={errors.nome ? "err-nome" : undefined}
               {...register("nome")}
             />
-            {errors.nome && <span className="err">{errors.nome.message}</span>}
+            {errors.nome && (
+              <span id="err-nome" className="err" role="alert">
+                {errors.nome.message}
+              </span>
+            )}
           </div>
 
           <div className="two">
@@ -327,11 +343,22 @@ export default function CarrinhoPage() {
               <input
                 id="chk-telefone"
                 type="tel"
+                inputMode="tel"
+                autoComplete="tel"
                 placeholder="(83) 99999-9999"
                 aria-invalid={Boolean(errors.telefone)}
-                {...register("telefone")}
+                aria-describedby={errors.telefone ? "err-telefone" : undefined}
+                {...register("telefone", {
+                  onChange: (e) => {
+                    e.target.value = formatarTelefone(e.target.value);
+                  },
+                })}
               />
-              {errors.telefone && <span className="err">{errors.telefone.message}</span>}
+              {errors.telefone && (
+                <span id="err-telefone" className="err" role="alert">
+                  {errors.telefone.message}
+                </span>
+              )}
             </div>
 
             <div className="field">
@@ -341,13 +368,24 @@ export default function CarrinhoPage() {
               <input
                 id="chk-cep"
                 type="text"
+                inputMode="numeric"
+                autoComplete="postal-code"
                 placeholder="58000-000"
                 aria-invalid={Boolean(errors.cep)}
+                aria-describedby={errors.cep ? "err-cep" : undefined}
                 {...register("cep", {
-                  onChange: (e) => buscarCep(e.target.value),
+                  onChange: (e) => {
+                    const mascarado = formatarCep(e.target.value);
+                    e.target.value = mascarado;
+                    buscarCep(mascarado);
+                  },
                 })}
               />
-              {errors.cep && <span className="err">{errors.cep.message}</span>}
+              {errors.cep && (
+                <span id="err-cep" className="err" role="alert">
+                  {errors.cep.message}
+                </span>
+              )}
             </div>
           </div>
 
@@ -359,11 +397,17 @@ export default function CarrinhoPage() {
               <input
                 id="chk-logradouro"
                 type="text"
+                autoComplete="address-line1"
                 placeholder="Ex.: Rua das Oliveiras"
                 aria-invalid={Boolean(errors.logradouro)}
+                aria-describedby={errors.logradouro ? "err-logradouro" : undefined}
                 {...register("logradouro")}
               />
-              {errors.logradouro && <span className="err">{errors.logradouro.message}</span>}
+              {errors.logradouro && (
+                <span id="err-logradouro" className="err" role="alert">
+                  {errors.logradouro.message}
+                </span>
+              )}
             </div>
 
             <div className="field">
@@ -375,9 +419,14 @@ export default function CarrinhoPage() {
                 type="text"
                 placeholder="Ex.: 214"
                 aria-invalid={Boolean(errors.numero)}
+                aria-describedby={errors.numero ? "err-numero" : undefined}
                 {...register("numero")}
               />
-              {errors.numero && <span className="err">{errors.numero.message}</span>}
+              {errors.numero && (
+                <span id="err-numero" className="err" role="alert">
+                  {errors.numero.message}
+                </span>
+              )}
             </div>
           </div>
 
@@ -391,9 +440,14 @@ export default function CarrinhoPage() {
                 type="text"
                 placeholder="Ex.: Centro"
                 aria-invalid={Boolean(errors.bairro)}
+                aria-describedby={errors.bairro ? "err-bairro" : undefined}
                 {...register("bairro")}
               />
-              {errors.bairro && <span className="err">{errors.bairro.message}</span>}
+              {errors.bairro && (
+                <span id="err-bairro" className="err" role="alert">
+                  {errors.bairro.message}
+                </span>
+              )}
             </div>
 
             <div className="field">
@@ -403,11 +457,17 @@ export default function CarrinhoPage() {
               <input
                 id="chk-cidade"
                 type="text"
+                autoComplete="address-level2"
                 placeholder="Ex.: João Pessoa"
                 aria-invalid={Boolean(errors.cidade)}
+                aria-describedby={errors.cidade ? "err-cidade" : undefined}
                 {...register("cidade")}
               />
-              {errors.cidade && <span className="err">{errors.cidade.message}</span>}
+              {errors.cidade && (
+                <span id="err-cidade" className="err" role="alert">
+                  {errors.cidade.message}
+                </span>
+              )}
             </div>
           </div>
 
@@ -417,23 +477,46 @@ export default function CarrinhoPage() {
               id="chk-complemento"
               type="text"
               placeholder="Apartamento, bloco, ponto de referência..."
+              aria-invalid={Boolean(errors.complemento)}
+              aria-describedby={errors.complemento ? "err-complemento" : undefined}
               {...register("complemento")}
             />
-          </div>
-
-          <div className="field">
-            <label htmlFor="chk-pagamento">
-              Forma de pagamento na entrega <span className="req">*</span>
-            </label>
-            <select id="chk-pagamento" {...register("formaPagamento")}>
-              <option value="pix">PIX</option>
-              <option value="cartao">Cartão na entrega</option>
-              <option value="dinheiro">Dinheiro na entrega</option>
-            </select>
-            {errors.formaPagamento && (
-              <span className="err">{errors.formaPagamento.message}</span>
+            {errors.complemento && (
+              <span id="err-complemento" className="err" role="alert">
+                {errors.complemento.message}
+              </span>
             )}
           </div>
+
+          <fieldset
+            className="field"
+            style={{ border: 0, padding: 0, minWidth: 0 }}
+            aria-describedby={errors.formaPagamento ? "err-pagamento" : undefined}
+          >
+            <legend className="lbl" style={{ marginBottom: 6 }}>
+              Forma de pagamento <span className="req">*</span>
+            </legend>
+            <div className="radio-cards">
+              {OPCOES_PAGAMENTO.map((opcao) => (
+                <label key={opcao.valor} className="rc">
+                  <input
+                    type="radio"
+                    value={opcao.valor}
+                    {...register("formaPagamento")}
+                  />
+                  <div>
+                    <div className="strong">{opcao.rotulo}</div>
+                    <div className="muted small">{opcao.detalhe}</div>
+                  </div>
+                </label>
+              ))}
+            </div>
+            {errors.formaPagamento && (
+              <span id="err-pagamento" className="err" role="alert">
+                {errors.formaPagamento.message}
+              </span>
+            )}
+          </fieldset>
 
           <button
             type="submit"

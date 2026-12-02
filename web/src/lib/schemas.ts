@@ -1,5 +1,12 @@
 import { z } from "zod";
 import { lerPreco, normalizarCodigo, normalizarSlug } from "./format";
+export {
+  checkoutSchema,
+  type CheckoutFormData,
+  OPCOES_PAGAMENTO,
+  REGEX_CEP,
+  REGEX_TELEFONE,
+} from "@/schemas/address";
 
 // 1. Validação de Login
 export const loginSchema = z.object({
@@ -22,20 +29,7 @@ export const cadastroSchema = z.object({
   nomeEmpresa: z.string().optional(),
 });
 
-// 3. Validação do Checkout (com ViaCEP)
-export const checkoutSchema = z.object({
-  nome: z.string().min(3, "Informe seu nome completo"),
-  telefone: z.string().min(10, "Telefone inválido"),
-  cep: z.string().regex(/^\d{5}-?\d{3}$/, "CEP inválido (ex: 58000-000)"),
-  logradouro: z.string().min(3, "Rua/Avenida obrigatória"),
-  numero: z.string().min(1, "Número obrigatório"),
-  bairro: z.string().min(2, "Bairro obrigatório"),
-  cidade: z.string().min(2, "Cidade obrigatória"),
-  complemento: z.string().optional(),
-  formaPagamento: z.enum(["dinheiro", "pix", "cartao"], {
-    errorMap: () => ({ message: "Selecione uma forma de pagamento" }),
-  }),
-});
+// 3. Validação do Checkout (definida em @/schemas/address e reexportada acima)
 
 // 4. Validação de Produto (CRUD da empresa)
 export const produtoSchema = z.object({
