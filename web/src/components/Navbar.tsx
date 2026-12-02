@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { useCarrinho } from "@/lib/cart-store";
+import { contarItens } from "@/lib/carrinho";
+import { useCarrinho } from "@/stores/cart-store";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { Icon } from "./Icon";
 
@@ -24,7 +25,7 @@ const ROTULO_PERFIL: Record<string, string> = {
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const totalItens = useCarrinho((state) => state.totalItens());
+  const totalItens = useCarrinho((state) => contarItens(state.itens));
   const [usuario, setUsuario] = useState<UsuarioAtivo | null>(null);
 
   useEffect(() => {
