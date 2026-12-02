@@ -232,12 +232,15 @@ function ConteudoCardapio() {
                   key={produto.id}
                   id={produto.id}
                   lojaId={loja.id}
+                  nomeLoja={loja.nome}
+                  categoriaNome={secao.nome}
                   nome={produto.nome}
                   descricao={produto.descricao}
                   preco={produto.preco}
                   imagemUrl={produto.imagem_url}
                   emoji={produto.icone_emoji}
-                  disponivel={produto.disponivel && loja.ativo}
+                  disponivel={produto.disponivel}
+                  lojaAtiva={loja.ativo}
                 />
               ))}
             </div>
