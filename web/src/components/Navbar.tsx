@@ -3,28 +3,25 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { HOME_DO_PERFIL, NOME_DO_PERFIL, normalizarPerfil, type Perfil } from "@/lib/auth";
 import { contarItens } from "@/lib/carrinho";
 import { useCarrinho } from "@/stores/cart-store";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { Icon } from "./Icon";
+import { useToast } from "./ToastProvider";
 
 interface UsuarioAtivo {
   id: string;
   email?: string;
   nome: string;
-  role: "cliente" | "empresa" | "entregador";
+  role: Perfil;
 }
 
-const ROTULO_PERFIL: Record<string, string> = {
-  cliente: "Cliente",
-  empresa: "Estabelecimento",
-  entregador: "Entregador",
-};
-
-// Barra superior unificada (estilo .demo do Vanilla) com troca rápida de áreas, carrinho e autenticação Supabase
+// Barra superior unificada com navegação rápida, estado da sessão Supabase e logout
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
+  const { avisar } = useToast();
   const totalItens = useCarrinho((state) => contarItens(state.itens));
   const [usuario, setUsuario] = useState<UsuarioAtivo | null>(null);
 
@@ -50,8 +47,12 @@ export function Navbar() {
       setUsuario({
         id: user.id,
         email: user.email,
-        nome: profile?.nome || user.user_metadata?.nome || user.email?.split("@")[0] || "Usuário",
-        role: (profile?.role || user.user_metadata?.role || "cliente") as UsuarioAtivo["role"],
+        nome:
+          profile?.nome ||
+          user.user_metadata?.nome ||
+          user.email?.split("@")[0] ||
+          "Usuário",
+        role: normalizarPerfil(profile?.role ?? user.user_metadata?.role),
       });
     }
 
@@ -66,12 +67,18 @@ export function Navbar() {
     return () => {
       subscription.unsubscribe();
     };
-  }, []);
+  }, [pathname]);
+
+  // Nas telas de Login e Cadastro, exibe apenas o layout dividido em tela cheia (idêntico ao protótipo)
+  if (pathname === "/login" || pathname === "/cadastro") {
+    return null;
+  }
 
   async function handleLogout() {
     await supabase.auth.signOut();
     setUsuario(null);
-    router.push("/login");
+    avisar("Você saiu da conta.", "info");
+    router.push("/");
     router.refresh();
   }
 
@@ -131,10 +138,26 @@ export function Navbar() {
 
         {usuario ? (
           <div className="row" style={{ gap: 8 }}>
+            <Link
+              href={
+                usuario.role === "cliente"
+                  ? "/pedidos"
+                  : HOME_DO_PERFIL[usuario.role]
+              }
+              className="dbtn"
+            >
+              <Icon
+                name={usuario.role === "cliente" ? "receipt" : "grid"}
+                size={15}
+              />
+              <span>
+                {usuario.role === "cliente" ? "Meus pedidos" : "Meu painel"}
+              </span>
+            </Link>
             <span className="badge b-orange">
               <Icon name="user" size={13} />
               <span>
-                {usuario.nome} · {ROTULO_PERFIL[usuario.role] || usuario.role}
+                {usuario.nome} · {NOME_DO_PERFIL[usuario.role]}
               </span>
             </span>
             <button
