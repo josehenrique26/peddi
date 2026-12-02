@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -20,7 +20,13 @@ import {
   MAX_QUANTIDADE_POR_ITEM,
   totalDaLinha,
 } from "@/lib/carrinho";
-import { brl, formatarCep, formatarTelefone, plural } from "@/lib/format";
+import {
+  apenasDigitos,
+  brl,
+  formatarCep,
+  formatarTelefone,
+  plural,
+} from "@/lib/format";
 import { supabase } from "@/lib/supabase";
 import {
   checkoutSchema,
@@ -28,6 +34,7 @@ import {
   OPCOES_PAGAMENTO,
 } from "@/schemas/address";
 import { listarProdutosDaLoja, obterLojaPorId } from "@/services/cardapio";
+import { consultarViaCep } from "@/services/viacep";
 import { useCarrinho } from "@/stores/cart-store";
 
 // Rota: /carrinho — Resumo completo dos itens com taxa real da loja + formulário de checkout
@@ -43,7 +50,9 @@ export default function CarrinhoPage() {
   const limparCarrinho = useCarrinho((state) => state.limparCarrinho);
 
   const [carregando, setCarregando] = useState(false);
+  const [buscandoCep, setBuscandoCep] = useState(false);
   const [confirmarLimpeza, setConfirmarLimpeza] = useState(false);
+  const ultimoCepConsultadoRef = useRef<string>("");
 
   const { data: loja } = useQuery({
     queryKey: ["checkout-loja", lojaId],
@@ -70,6 +79,10 @@ export default function CarrinhoPage() {
     register,
     handleSubmit,
     setValue,
+    getValues,
+    setFocus,
+    setError,
+    clearErrors,
     formState: { errors },
   } = useForm<CheckoutFormData>({
     resolver: zodResolver(checkoutSchema),
@@ -87,21 +100,54 @@ export default function CarrinhoPage() {
     },
   });
 
-  async function buscarCep(cepDigitado: string) {
-    const cepLimpo = cepDigitado.replace(/\D/g, "");
-    if (cepLimpo.length === 8) {
-      try {
-        const res = await fetch(`https://viacep.com.br/ws/${cepLimpo}/json/`);
-        const dados = await res.json();
-        if (!dados.erro) {
-          setValue("logradouro", dados.logradouro);
-          setValue("bairro", dados.bairro);
-          setValue("cidade", dados.localidade);
-        }
-      } catch {
-        // Tratado na etapa de integração dedicada ao ViaCEP
+  async function buscarCep(cepDigitado: string, forcar = false) {
+    const digitos = apenasDigitos(cepDigitado);
+    if (digitos.length < 8) {
+      if (forcar) {
+        setError("cep", {
+          type: "manual",
+          message: "Digite os 8 números do CEP para consultar.",
+        });
       }
+      return;
     }
+
+    if (!forcar && ultimoCepConsultadoRef.current === digitos) {
+      return;
+    }
+    ultimoCepConsultadoRef.current = digitos;
+
+    setBuscandoCep(true);
+    clearErrors("cep");
+    const resultado = await consultarViaCep(digitos);
+    setBuscandoCep(false);
+
+    if (!resultado.ok) {
+      setError("cep", { type: "manual", message: resultado.erro });
+      return;
+    }
+
+    if (resultado.logradouro) {
+      setValue("logradouro", resultado.logradouro, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+    }
+    if (resultado.bairro) {
+      setValue("bairro", resultado.bairro, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+    }
+    if (resultado.cidade) {
+      setValue("cidade", resultado.cidade, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+    }
+
+    avisar(`Endereço localizado: ${resultado.cidade} - ${resultado.uf}.`, "info");
+    setFocus(resultado.logradouro ? "numero" : "logradouro");
   }
 
   async function onSubmit(data: CheckoutFormData) {
@@ -365,22 +411,40 @@ export default function CarrinhoPage() {
               <label htmlFor="chk-cep">
                 CEP <span className="req">*</span>
               </label>
-              <input
-                id="chk-cep"
-                type="text"
-                inputMode="numeric"
-                autoComplete="postal-code"
-                placeholder="58000-000"
-                aria-invalid={Boolean(errors.cep)}
-                aria-describedby={errors.cep ? "err-cep" : undefined}
-                {...register("cep", {
-                  onChange: (e) => {
-                    const mascarado = formatarCep(e.target.value);
-                    e.target.value = mascarado;
-                    buscarCep(mascarado);
-                  },
-                })}
-              />
+              <div className="cep-row">
+                <input
+                  id="chk-cep"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="postal-code"
+                  placeholder="58000-000"
+                  aria-invalid={Boolean(errors.cep)}
+                  aria-describedby={errors.cep ? "err-cep" : buscandoCep ? "hint-cep" : undefined}
+                  {...register("cep", {
+                    onChange: (e) => {
+                      const mascarado = formatarCep(e.target.value);
+                      e.target.value = mascarado;
+                      if (apenasDigitos(mascarado).length === 8) {
+                        buscarCep(mascarado);
+                      }
+                    },
+                  })}
+                />
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={buscandoCep}
+                  onClick={() => buscarCep(getValues("cep"), true)}
+                  style={{ minHeight: 44 }}
+                >
+                  {buscandoCep ? "..." : "Buscar"}
+                </button>
+              </div>
+              {buscandoCep && (
+                <span id="hint-cep" className="hint" role="status">
+                  Consultando CEP no ViaCEP...
+                </span>
+              )}
               {errors.cep && (
                 <span id="err-cep" className="err" role="alert">
                   {errors.cep.message}
