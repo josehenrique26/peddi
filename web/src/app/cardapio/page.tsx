@@ -1,19 +1,35 @@
 "use client";
 
 import { Suspense, useMemo, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { BarraCarrinhoFlutuante } from "@/components/BarraCarrinhoFlutuante";
 import { CardProduto } from "@/components/CardProduto";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
 import { useCardapio } from "@/hooks/useCardapio";
 import { agruparPorCategoria, filtrarProdutos } from "@/lib/cardapio";
 import { brl } from "@/lib/format";
+import { obterLojaPorId } from "@/services/cardapio";
+import { useCarrinho } from "@/stores/cart-store";
 
 function ConteudoCardapio() {
   const searchParams = useSearchParams();
   const slugParam = searchParams.get("empresa");
 
   const { loja, categorias, produtos, carregando, erro, recarregar } = useCardapio(slugParam);
+
+  const lojaCarrinhoId = useCarrinho((state) => state.lojaId);
+  const temItensCarrinho = useCarrinho((state) => state.itens.length > 0);
+  const carrinhoDeOutraLoja =
+    Boolean(loja) && temItensCarrinho && Boolean(lojaCarrinhoId) && lojaCarrinhoId !== loja!.id;
+
+  const { data: outraLoja } = useQuery({
+    queryKey: ["loja-carrinho", lojaCarrinhoId],
+    queryFn: () => obterLojaPorId(lojaCarrinhoId),
+    enabled: carrinhoDeOutraLoja,
+  });
 
   const [categoriaAtiva, setCategoriaAtiva] = useState<string>("todas");
   const [busca, setBusca] = useState<string>("");
@@ -140,6 +156,20 @@ function ConteudoCardapio() {
         </div>
       )}
 
+      {carrinhoDeOutraLoja && (
+        <div className="banner bn-warn" role="status" style={{ marginBottom: 12 }}>
+          <Icon name="alert" size={20} />
+          <div>
+            Você tem um carrinho aberto em{" "}
+            <strong>{outraLoja?.nome ?? "outro estabelecimento"}</strong>. Cada pedido reúne
+            produtos de uma única loja.{" "}
+            <Link href="/carrinho" className="linkish">
+              Ver carrinho
+            </Link>
+          </div>
+        </div>
+      )}
+
       {/* Barra fixa de busca e abas horizontais de categoria */}
       <div className="menu-tools">
         <div className="toolbar">
@@ -247,6 +277,8 @@ function ConteudoCardapio() {
           </section>
         ))
       )}
+
+      <BarraCarrinhoFlutuante lojaAtualId={loja.id} />
     </div>
   );
 }
