@@ -1,6 +1,7 @@
 "use client";
 
-import { useCarrinho } from "@/lib/cart-store";
+import { calcularSubtotal } from "@/lib/carrinho";
+import { useCarrinho } from "@/stores/cart-store";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { checkoutSchema } from "@/lib/schemas";
@@ -14,11 +15,12 @@ type CheckoutFormData = z.infer<typeof checkoutSchema>;
 // Rota: /carrinho — Resumo do pedido + formulário com validação Zod e ViaCEP
 export default function CarrinhoPage() {
   const router = useRouter();
-  const { itens, subtotal, atualizarQuantidade, removerItem, limparCarrinho } = useCarrinho();
+  const { itens, atualizarQuantidade, limparCarrinho } = useCarrinho();
   const [carregando, setCarregando] = useState(false);
 
   const taxaEntrega = 500; // R$ 5,00 fixa de exemplo (em centavos)
-  const total = subtotal() + (itens.length > 0 ? taxaEntrega : 0);
+  const subtotal = calcularSubtotal(itens);
+  const total = subtotal + (itens.length > 0 ? taxaEntrega : 0);
 
   const {
     register,
@@ -80,7 +82,7 @@ export default function CarrinhoPage() {
       // 2. Cria os itens do pedido em order_items
       const itensDoPedido = itens.map((item) => ({
         order_id: pedido.id,
-        product_id: item.id,
+        product_id: item.produtoId,
         quantidade: item.quantidade,
         preco_unitario: item.preco,
       }));
@@ -114,7 +116,7 @@ export default function CarrinhoPage() {
 
         <div className="divide-y divide-gray-100">
           {itens.map((item) => (
-            <div key={item.id} className="py-3 flex items-center justify-between">
+            <div key={item.produtoId} className="py-3 flex items-center justify-between">
               <div>
                 <h4 className="font-semibold text-gray-900">{item.nome}</h4>
                 <p className="text-xs text-gray-500">
@@ -128,7 +130,7 @@ export default function CarrinhoPage() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => atualizarQuantidade(item.id, item.quantidade - 1)}
+                  onClick={() => atualizarQuantidade(item.produtoId, item.quantidade - 1)}
                   className="w-7 h-7 rounded-lg border border-gray-300 flex items-center justify-center font-bold text-gray-700 hover:bg-gray-100"
                 >
                   -
@@ -136,7 +138,7 @@ export default function CarrinhoPage() {
                 <span className="text-sm font-bold w-5 text-center">{item.quantidade}</span>
                 <button
                   type="button"
-                  onClick={() => atualizarQuantidade(item.id, item.quantidade + 1)}
+                  onClick={() => atualizarQuantidade(item.produtoId, item.quantidade + 1)}
                   className="w-7 h-7 rounded-lg border border-gray-300 flex items-center justify-center font-bold text-gray-700 hover:bg-gray-100"
                 >
                   +
@@ -150,7 +152,7 @@ export default function CarrinhoPage() {
           <div className="flex justify-between text-gray-600">
             <span>Subtotal</span>
             <span>
-              {(subtotal() / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+              {(subtotal / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
             </span>
           </div>
           <div className="flex justify-between text-gray-600">

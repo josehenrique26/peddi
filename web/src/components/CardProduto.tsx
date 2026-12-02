@@ -1,18 +1,29 @@
 "use client";
 
-import { useCarrinho } from "@/lib/cart-store";
+import { useCarrinho } from "@/stores/cart-store";
 
 interface ProdutoProps {
   id: string;
+  lojaId: string;
   nome: string;
   descricao?: string;
   preco: number;
-  imagemUrl?: string;
+  imagemUrl?: string | null;
+  emoji?: string | null;
   disponivel?: boolean;
 }
 
 // Card de produto reutilizável no cardápio do cliente
-export function CardProduto({ id, nome, descricao, preco, imagemUrl, disponivel = true }: ProdutoProps) {
+export function CardProduto({
+  id,
+  lojaId,
+  nome,
+  descricao,
+  preco,
+  imagemUrl,
+  emoji,
+  disponivel = true,
+}: ProdutoProps) {
   const adicionarItem = useCarrinho((state) => state.adicionarItem);
 
   const precoFormatado = (preco / 100).toLocaleString("pt-BR", {
@@ -27,7 +38,7 @@ export function CardProduto({ id, nome, descricao, preco, imagemUrl, disponivel 
           <img src={imagemUrl} alt={nome} className="w-full h-40 object-cover rounded-lg mb-3" />
         ) : (
           <div className="w-full h-40 bg-gray-100 flex items-center justify-center text-4xl rounded-lg mb-3">
-            🍕
+            {emoji ?? "🍕"}
           </div>
         )}
         <h3 className="font-bold text-gray-900 text-lg">{nome}</h3>
@@ -38,7 +49,15 @@ export function CardProduto({ id, nome, descricao, preco, imagemUrl, disponivel 
         <span className="font-extrabold text-orange-600 text-lg">{precoFormatado}</span>
         {disponivel ? (
           <button
-            onClick={() => adicionarItem({ id, nome, preco, imagemUrl })}
+            onClick={() =>
+              adicionarItem(lojaId, {
+                produtoId: id,
+                nome,
+                preco,
+                imagemUrl: imagemUrl ?? null,
+                emoji: emoji ?? "🍕",
+              })
+            }
             className="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white rounded-lg text-sm font-semibold transition"
           >
             + Adicionar

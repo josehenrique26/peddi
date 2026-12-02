@@ -1,9 +1,10 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useCarrinho } from "@/stores/cart-store";
 
-// Provedor simples do TanStack Query para cache e refetch automático
+// Provedores globais da aplicação: cache do TanStack Query e leitura do carrinho salvo.
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
     () =>
@@ -16,6 +17,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
         },
       })
   );
+
+  // O carrinho usa `skipHydration`: só lemos o localStorage depois que a página montou no navegador.
+  useEffect(() => {
+    useCarrinho.persist.rehydrate();
+  }, []);
 
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }

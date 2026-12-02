@@ -80,10 +80,12 @@ export default function CardapioPage() {
             <CardProduto
               key={item.id}
               id={item.id}
+              lojaId={item.establishment_id}
               nome={item.nome}
               descricao={item.descricao}
               preco={item.preco}
               imagemUrl={item.imagem_url}
+              emoji={item.icone_emoji}
               disponivel={item.disponivel}
             />
           ))}
