@@ -5,15 +5,17 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { loginSchema } from "@/lib/schemas";
 import { z } from "zod";
 import { supabase } from "@/lib/supabase";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 
 type LoginFormData = z.infer<typeof loginSchema>;
 
-// Rota: /login — Autenticação com Supabase Auth
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const redirectTo = searchParams.get("redirectTo");
   const [erro, setErro] = useState("");
   const [carregando, setCarregando] = useState(false);
 
@@ -37,65 +39,121 @@ export default function LoginPage() {
 
       if (error) throw error;
 
-      // Redireciona para a página principal após login
-      router.push("/");
+      // Descobre o papel do usuário na tabela profiles para direcioná-lo ao painel correto
+      let role = authData.user?.user_metadata?.role || "cliente";
+      if (authData.user) {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("role")
+          .eq("id", authData.user.id)
+          .maybeSingle();
+        if (profile?.role) role = profile.role;
+      }
+
+      const destinoPadrao =
+        role === "empresa"
+          ? "/admin/dashboard"
+          : role === "entregador"
+          ? "/entregador/disponiveis"
+          : "/cardapio";
+
+      router.push(redirectTo || destinoPadrao);
+      router.refresh();
     } catch (err: any) {
-      setErro(err.message || "Erro ao realizar login. Verifique suas credenciais.");
+      const msg =
+        err?.message === "Invalid login credentials"
+          ? "E-mail ou senha incorretos. Verifique suas credenciais."
+          : err?.message || "Erro ao realizar login. Verifique suas credenciais.";
+      setErro(msg);
     } finally {
       setCarregando(false);
     }
   }
 
   return (
-    <div className="max-w-md mx-auto py-12">
-      <div className="bg-white p-8 rounded-2xl border border-gray-200 shadow-sm space-y-6">
-        <div className="text-center space-y-1">
-          <span className="text-4xl block">🔑</span>
-          <h1 className="text-2xl font-black text-gray-900">Entrar no Peddi</h1>
-          <p className="text-sm text-gray-500">Informe suas credenciais de acesso</p>
+    <div className="container py-10" style={{ maxWidth: 460 }}>
+      <section className="panel stack" style={{ padding: "28px 24px" }}>
+        <div className="stack" style={{ gap: 6 }}>
+          <span className="badge b-orange" style={{ alignSelf: "flex-start" }}>
+            <Icon name="key" size={14} /> Acesso ao sistema
+          </span>
+          <h1 style={{ fontSize: "1.9rem" }}>Entrar no Peddi</h1>
+          <p className="muted small">
+            Entre com sua conta de cliente, estabelecimento ou entregador.
+          </p>
         </div>
 
-        {erro && <div className="p-3 bg-red-50 text-red-700 text-xs rounded-xl font-medium">{erro}</div>}
+        {erro ? (
+          <div className="banner bn-err" role="alert">
+            <Icon name="alert" size={18} />
+            <div>{erro}</div>
+          </div>
+        ) : null}
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div>
-            <label className="block text-xs font-bold text-gray-700 uppercase mb-1">E-mail</label>
+        <form onSubmit={handleSubmit(onSubmit)} className="stack" noValidate>
+          <div className="field">
+            <label htmlFor="login-email">
+              E-mail<span className="req" aria-hidden="true"> *</span>
+            </label>
             <input
+              id="login-email"
               type="email"
-              {...register("email")}
+              autoComplete="email"
               placeholder="seu@email.com"
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:border-orange-500 focus:outline-none"
+              aria-invalid={Boolean(errors.email)}
+              {...register("email")}
             />
-            {errors.email && <p className="text-xs text-red-600 mt-1">{errors.email.message}</p>}
+            {errors.email ? (
+              <p className="err" role="alert">
+                {errors.email.message}
+              </p>
+            ) : null}
           </div>
 
-          <div>
-            <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Senha</label>
+          <div className="field">
+            <label htmlFor="login-password">
+              Senha<span className="req" aria-hidden="true"> *</span>
+            </label>
             <input
+              id="login-password"
               type="password"
-              {...register("password")}
+              autoComplete="current-password"
               placeholder="••••••"
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:border-orange-500 focus:outline-none"
+              aria-invalid={Boolean(errors.password)}
+              {...register("password")}
             />
-            {errors.password && <p className="text-xs text-red-600 mt-1">{errors.password.message}</p>}
+            {errors.password ? (
+              <p className="err" role="alert">
+                {errors.password.message}
+              </p>
+            ) : null}
           </div>
 
           <button
             type="submit"
             disabled={carregando}
-            className="w-full py-2.5 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-xl text-sm transition disabled:opacity-50"
+            className="btn btn-primary btn-lg btn-block"
           >
-            {carregando ? "Entrando..." : "Acessar Conta"}
+            {carregando ? "Entrando..." : "Acessar conta"}
           </button>
         </form>
 
-        <p className="text-center text-xs text-gray-500">
+        <p className="muted small" style={{ textAlign: "center" }}>
           Ainda não tem conta?{" "}
-          <Link href="/cadastro" className="text-orange-600 font-bold hover:underline">
-            Cadastre-se
+          <Link href="/cadastro" className="strong">
+            Criar conta agora
           </Link>
         </p>
-      </div>
+      </section>
     </div>
+  );
+}
+
+// Rota: /login — Autenticação com Supabase Auth
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="container py-10">Carregando...</div>}>
+      <LoginForm />
+    </Suspense>
   );
 }
