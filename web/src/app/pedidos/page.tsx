@@ -1,71 +1,133 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/lib/supabase";
-import { BadgeStatus } from "@/components/BadgeStatus";
+import { useMemo, useState } from "react";
 import Link from "next/link";
+import { EmptyState } from "@/components/EmptyState";
+import { Icon } from "@/components/Icon";
+import { OrderCardCliente } from "@/components/OrderCardCliente";
+import { usePedidosCliente } from "@/hooks/usePedidosCliente";
+import { ESTADOS_EM_ANDAMENTO_CLIENTE } from "@/services/pedidos";
 
-// Rota: /pedidos — Lista de pedidos do cliente com atualização em tempo real
+type FiltroAba = "todos" | "andamento" | "anteriores";
+
+// Rota: /pedidos — Histórico e acompanhamento dos pedidos realizados pelo cliente
 export default function MeusPedidosPage() {
-  const { data: pedidos = [], isLoading } = useQuery({
-    queryKey: ["meus-pedidos"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("orders")
-        .select("*")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data || [];
-    },
-    refetchInterval: 5000, // atualiza a cada 5 segundos
-  });
+  const { data: pedidos = [], isLoading, error, refetch } = usePedidosCliente();
+  const [aba, setAba] = useState<FiltroAba>("todos");
+
+  const { emAndamento, anteriores } = useMemo(() => {
+    const ativos = pedidos.filter((p) => ESTADOS_EM_ANDAMENTO_CLIENTE.has(p.status));
+    const concluidos = pedidos.filter((p) => !ESTADOS_EM_ANDAMENTO_CLIENTE.has(p.status));
+    return { emAndamento: ativos, anteriores: concluidos };
+  }, [pedidos]);
+
+  const listaExibida =
+    aba === "andamento"
+      ? emAndamento
+      : aba === "anteriores"
+        ? anteriores
+        : pedidos;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-black text-gray-900">Meus Pedidos</h1>
-        <p className="text-gray-500 text-sm">Acompanhe o andamento dos seus pedidos em tempo real</p>
+    <div className="container" style={{ maxWidth: 780, paddingBottom: 48 }}>
+      <div className="row between" style={{ marginBottom: 16 }}>
+        <div>
+          <h1 className="page-title" style={{ margin: 0 }}>
+            Meus Pedidos
+          </h1>
+          <p className="muted small" style={{ margin: "4px 0 0" }}>
+            Acompanhe o preparo e a entrega dos seus pedidos em tempo real
+          </p>
+        </div>
+
+        <Link href="/cardapio" className="btn btn-primary btn-sm">
+          <Icon name="book" size={15} /> Ver cardápio
+        </Link>
       </div>
 
-      {isLoading ? (
-        <p className="text-gray-500 text-center py-8">Carregando pedidos...</p>
-      ) : pedidos.length === 0 ? (
-        <div className="bg-white p-8 rounded-2xl border border-gray-200 text-center space-y-3">
-          <p className="text-gray-500">Você ainda não realizou nenhum pedido.</p>
-          <Link
-            href="/cardapio"
-            className="inline-block px-4 py-2 bg-orange-600 text-white font-bold rounded-xl text-sm"
+      {/* Abas horizontais de filtragem por situação */}
+      {pedidos.length > 0 && (
+        <div
+          className="chips"
+          role="group"
+          aria-label="Filtrar pedidos por situação"
+          style={{ marginBottom: 16 }}
+        >
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={aba === "todos"}
+            onClick={() => setAba("todos")}
           >
-            Ir para o Cardápio
-          </Link>
+            <span>Todos</span>
+            <span className="n">{pedidos.length}</span>
+          </button>
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={aba === "andamento"}
+            onClick={() => setAba("andamento")}
+          >
+            <span>Em andamento</span>
+            <span className="n">{emAndamento.length}</span>
+          </button>
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={aba === "anteriores"}
+            onClick={() => setAba("anteriores")}
+          >
+            <span>Anteriores</span>
+            <span className="n">{anteriores.length}</span>
+          </button>
         </div>
-      ) : (
-        <div className="space-y-4">
-          {pedidos.map((pedido: any) => (
-            <Link
-              key={pedido.id}
-              href={`/pedidos/${pedido.id}`}
-              className="block bg-white p-5 rounded-2xl border border-gray-200 shadow-sm hover:border-orange-500 hover:shadow transition"
-            >
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-xs font-bold text-gray-400">
-                    #{pedido.id.slice(0, 8).toUpperCase()}
-                  </span>
-                  <h3 className="font-bold text-gray-900 mt-1">
-                    {(pedido.total / 100).toLocaleString("pt-BR", {
-                      style: "currency",
-                      currency: "BRL",
-                    })}
-                  </h3>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    {new Date(pedido.created_at).toLocaleString("pt-BR")}
-                  </p>
-                </div>
+      )}
 
-                <BadgeStatus status={pedido.status} />
-              </div>
+      {isLoading ? (
+        <div className="panel center muted" style={{ padding: "48px 20px" }}>
+          Carregando seus pedidos...
+        </div>
+      ) : error ? (
+        <EmptyState
+          icone="alert"
+          titulo="Não foi possível carregar seus pedidos"
+          descricao="Verifique sua conexão e tente novamente."
+          acao={
+            <button type="button" className="btn btn-primary" onClick={() => refetch()}>
+              <Icon name="refresh" size={16} /> Tentar novamente
+            </button>
+          }
+        />
+      ) : pedidos.length === 0 ? (
+        <EmptyState
+          icone="receipt"
+          titulo="Você ainda não fez nenhum pedido"
+          descricao="Escolha seus itens favoritos no cardápio e acompanhe cada etapa por aqui."
+          acao={
+            <Link href="/cardapio" className="btn btn-primary">
+              <Icon name="book" size={16} /> Ir para o cardápio
             </Link>
+          }
+        />
+      ) : listaExibida.length === 0 ? (
+        <EmptyState
+          icone="receipt"
+          titulo={
+            aba === "andamento"
+              ? "Nenhum pedido em andamento"
+              : "Nenhum pedido finalizado ainda"
+          }
+          descricao="Altere o filtro acima para visualizar seus demais pedidos."
+          acao={
+            <button type="button" className="btn btn-ghost" onClick={() => setAba("todos")}>
+              Mostrar todos os pedidos
+            </button>
+          }
+        />
+      ) : (
+        <div className="stack">
+          {listaExibida.map((pedido) => (
+            <OrderCardCliente key={pedido.id} pedido={pedido} />
           ))}
         </div>
       )}

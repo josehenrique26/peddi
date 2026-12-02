@@ -1,9 +1,25 @@
-// Serviço de criação e consulta de pedidos do cliente (Supabase PostgreSQL + fallback demo local).
-import type { OrderRecord } from "@/lib/demo-orders";
+// Serviço de criação, consulta e ações de pedidos do cliente (Supabase PostgreSQL + fallback demo local).
+import { PEDIDOS_FALLBACK, type OrderItemRecord, type OrderRecord } from "@/lib/demo-orders";
 import type { ItemCarrinho, TotaisCarrinho } from "@/lib/carrinho";
-import { formatarTelefone } from "@/lib/format";
-import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import { formatarTelefone, paraTimestamp } from "@/lib/format";
+import { EMPRESA_FALLBACK, isSupabaseConfigured, supabase } from "@/lib/supabase";
 import type { CheckoutFormData } from "@/schemas/address";
+
+export interface PedidoClienteRecord extends OrderRecord {
+  establishments?: {
+    nome?: string | null;
+    slug?: string | null;
+  } | null;
+}
+
+export const ESTADOS_EM_ANDAMENTO_CLIENTE = new Set([
+  "recebido",
+  "em_preparo",
+  "pronto",
+  "saiu_para_entrega",
+  "em_entrega",
+  "bloqueado",
+]);
 
 export const CHAVE_PEDIDOS_DEMO_CLIENTE = "peddi-demo-pedidos-cliente";
 
@@ -224,4 +240,69 @@ export async function criarPedidoCliente({
     id: String(pedidoCriado.id),
     codigoCurto: String(pedidoCriado.codigo_curto || codigoCurto),
   };
+}
+
+/** Nome legível de um item do pedido (usa nome congelado ou relação com products). */
+export function nomeItemDoPedido(item: OrderItemRecord): string {
+  return item.nome_produto || item.products?.nome || "Item do cardápio";
+}
+
+/** Quantidade total de unidades somadas em um pedido. */
+export function contarUnidadesPedido(pedido: OrderRecord): number {
+  const itens = pedido.order_items ?? [];
+  return itens.reduce((soma, item) => soma + (item.quantidade || 0), 0);
+}
+
+/** Texto resumido dos itens para exibição nos cartões (ex.: "1× Pizza Margherita · 1× Guaraná 2 L"). */
+export function resumirItensPedido(pedido: OrderRecord): string {
+  const itens = pedido.order_items ?? [];
+  if (itens.length === 0) return "Ver detalhes dos itens no pedido";
+  return itens
+    .map((item) => `${item.quantidade}× ${nomeItemDoPedido(item)}`)
+    .join(" · ");
+}
+
+/** Lista todos os pedidos pertencentes ao cliente autenticado, do mais recente ao mais antigo. */
+export async function listarPedidosDoCliente(): Promise<PedidoClienteRecord[]> {
+  if (!isSupabaseConfigured) {
+    const locais = lerPedidosDemoLocais();
+    const idsLocais = new Set(locais.map((p) => p.id));
+    const combinados = [
+      ...locais,
+      ...PEDIDOS_FALLBACK.filter((p) => !idsLocais.has(p.id)),
+    ].map((p) => ({
+      ...p,
+      establishments: { nome: EMPRESA_FALLBACK.nome, slug: EMPRESA_FALLBACK.slug },
+    }));
+
+    return combinados.sort(
+      (a, b) => paraTimestamp(b.created_at) - paraTimestamp(a.created_at),
+    );
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) return [];
+
+  const { data, error } = await supabase
+    .from("orders")
+    .select("*, establishments(nome, slug), order_items(*, products(nome, preco))")
+    .eq("client_id", user.id)
+    .order("created_at", { ascending: false });
+
+  if (!error && data) {
+    return data as PedidoClienteRecord[];
+  }
+
+  // Fallback seguro caso algum relacionamento opcional ainda não esteja populado
+  const { data: basico, error: erroBasico } = await supabase
+    .from("orders")
+    .select("*, order_items(*)")
+    .eq("client_id", user.id)
+    .order("created_at", { ascending: false });
+
+  if (erroBasico) throw erroBasico;
+  return (basico ?? []) as PedidoClienteRecord[];
 }
