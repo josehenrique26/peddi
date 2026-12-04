@@ -69,8 +69,12 @@ export function Navbar() {
     };
   }, [pathname]);
 
-  // Nas telas de Login e Cadastro, exibe apenas o layout dividido em tela cheia (idêntico ao protótipo)
-  if (pathname === "/login" || pathname === "/cadastro") {
+  // Na Home (/), Login e Cadastro, usa o cabeçalho próprio / tela cheia idênticos ao protótipo
+  if (
+    pathname === "/" ||
+    pathname === "/login" ||
+    pathname === "/cadastro"
+  ) {
     return null;
   }
 
