@@ -150,3 +150,41 @@ begin
            (v_hist_order_id, v_p7, 'Guaraná 2 L', 1, 1200);
   end loop;
 end $$;
+
+-- 7. Vitrine da Home (protótipo v2): produtos do Burger Quintal e a loja inativa Marmitas da Dona Lia.
+-- Bloco idempotente: pode ser executado sozinho no SQL Editor sem duplicar dados.
+do $$
+declare
+  v_burger_id uuid := '11111111-1111-4111-8111-111111111102';
+  v_lia_id uuid := '11111111-1111-4111-8111-111111111103';
+  v_cat_burgers uuid := '22222222-2222-4222-8222-222222222204';
+  v_cat_acomp uuid := '22222222-2222-4222-8222-222222222205';
+  v_cat_shakes uuid := '22222222-2222-4222-8222-222222222206';
+  v_cat_marmitas uuid := '22222222-2222-4222-8222-222222222207';
+begin
+  insert into public.establishments (
+    id, nome, tipo_negocio, endereco, descricao, slug, codigo_conexao, taxa_entrega, ativo, cor_marca, icone_marca
+  ) values (
+    v_lia_id, 'Marmitas da Dona Lia', 'Marmitaria', 'Rua São José, 51 — Bairro Novo',
+    'Comida caseira feita no dia, servida em marmitas generosas.',
+    'marmitas-da-dona-lia', 'LIA905', 400, false, '#B4521E', '🍱'
+  )
+  on conflict (id) do nothing;
+
+  insert into public.categories (id, establishment_id, nome) values
+    (v_cat_burgers, v_burger_id, 'Hambúrgueres'),
+    (v_cat_acomp, v_burger_id, 'Acompanhamentos'),
+    (v_cat_shakes, v_burger_id, 'Milkshakes'),
+    (v_cat_marmitas, v_lia_id, 'Marmitas')
+  on conflict (id) do nothing;
+
+  insert into public.products (id, establishment_id, category_id, nome, descricao, preco, icone_emoji, disponivel) values
+    ('33333333-3333-4333-8333-333333333310', v_burger_id, v_cat_burgers, 'Quintal Clássico', 'Blend de 160 g, cheddar, alface, tomate e molho da casa no pão brioche.', 3200, '🍔', true),
+    ('33333333-3333-4333-8333-333333333311', v_burger_id, v_cat_burgers, 'Bacon Duplo', 'Dois blends de 120 g, bacon crocante, cheddar duplo e cebola caramelizada.', 3900, '🥓', true),
+    ('33333333-3333-4333-8333-333333333312', v_burger_id, v_cat_burgers, 'Veggie da Horta', 'Hambúrguer de grão-de-bico, rúcula, tomate seco e maionese verde.', 3000, '🥗', true),
+    ('33333333-3333-4333-8333-333333333313', v_burger_id, v_cat_acomp, 'Batata rústica', 'Batatas com casca, alecrim e páprica, porção de 300 g.', 1600, '🍟', true),
+    ('33333333-3333-4333-8333-333333333314', v_burger_id, v_cat_shakes, 'Milkshake de Ovomaltine', 'Sorvete de baunilha batido com Ovomaltine crocante, 400 ml.', 1800, '🥤', true),
+    ('33333333-3333-4333-8333-333333333315', v_lia_id, v_cat_marmitas, 'Marmita de frango grelhado', 'Arroz, feijão, frango grelhado, farofa e salada.', 2200, '🍱', true),
+    ('33333333-3333-4333-8333-333333333316', v_lia_id, v_cat_marmitas, 'Marmita de carne de sol', 'Arroz de leite, feijão verde, carne de sol acebolada e macaxeira.', 2600, '🍛', true)
+  on conflict (id) do nothing;
+end $$;
