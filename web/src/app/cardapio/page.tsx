@@ -16,7 +16,7 @@ import { useCarrinho } from "@/stores/cart-store";
 
 function ConteudoCardapio() {
   const searchParams = useSearchParams();
-  const slugParam = searchParams.get("empresa");
+  const slugParam = searchParams.get("empresa") || searchParams.get("loja");
 
   const { loja, categorias, produtos, carregando, erro, recarregar } = useCardapio(slugParam);
 
