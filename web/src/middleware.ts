@@ -122,6 +122,8 @@ export const config = {
     "/admin/:path*",
     "/entregador/:path*",
     "/pedidos/:path*",
+    "/checkout",
+    "/checkout/:path*",
     "/login",
     "/cadastro",
   ],

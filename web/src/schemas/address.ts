@@ -7,18 +7,15 @@ export const REGEX_TELEFONE = /^\(\d{2}\)\s9?\d{4}-\d{4}$/;
 export const OPCOES_PAGAMENTO = [
   {
     valor: "pix" as const,
-    rotulo: "PIX (simulado)",
-    detalhe: "Pagamento rápido na confirmação ou na entrega",
+    rotulo: "Pix (simulado)",
   },
   {
     valor: "cartao" as const,
-    rotulo: "Cartão na entrega",
-    detalhe: "Crédito ou débito na maquininha do entregador",
+    rotulo: "Cartão na entrega (simulado)",
   },
   {
     valor: "dinheiro" as const,
-    rotulo: "Dinheiro na entrega",
-    detalhe: "Pagamento em espécie diretamente ao entregador",
+    rotulo: "Dinheiro na entrega (simulado)",
   },
 ];
 
