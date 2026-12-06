@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import {
   EMPRESA_FALLBACK,
+  EMPRESA_VAZIA,
   isSupabaseConfigured,
   obterEmpresaAtual,
   supabase,
@@ -28,7 +29,7 @@ import {
 import { BadgeStatus } from "@/components/BadgeStatus";
 import { BarChart } from "@/components/BarChart";
 import { Icon } from "@/components/Icon";
-import { useAdminShell } from "../layout";
+import { useAdminShell } from "@/components/AdminShellContext";
 
 const NOME_PERIODO: Record<"dia" | "semana" | "mes", string> = {
   dia: "hoje, por hora",
@@ -84,27 +85,31 @@ export default function AdminDashboardPage() {
   const [periodo, setPeriodo] = useState<"dia" | "semana" | "mes">("dia");
   const [visao, setVisao] = useState<"grafico" | "tabela">("grafico");
 
-  const { data: empresa = EMPRESA_FALLBACK } = useQuery({
+  const { data: empresa = isSupabaseConfigured ? EMPRESA_VAZIA : EMPRESA_FALLBACK } = useQuery({
     queryKey: ["empresa-atual"],
     queryFn: obterEmpresaAtual,
   });
 
   const { data: pedidos = [], isLoading } = useQuery<OrderRecord[]>({
-    queryKey: ["dashboard-pedidos"],
+    queryKey: ["dashboard-pedidos", empresa.id],
+    enabled: !isSupabaseConfigured || Boolean(empresa.id),
     queryFn: async () => {
       if (!isSupabaseConfigured) return PEDIDOS_FALLBACK;
+      if (!empresa.id) return [];
 
       const { data, error } = await supabase
         .from("orders")
         .select("*, order_history(*)")
+        .eq("establishment_id", empresa.id)
         .order("created_at", { ascending: false });
 
       if (error) {
         const { data: basico, error: errBasico } = await supabase
           .from("orders")
           .select("*")
+          .eq("establishment_id", empresa.id)
           .order("created_at", { ascending: false });
-        if (errBasico) return PEDIDOS_FALLBACK;
+        if (errBasico) return [];
         return (basico as OrderRecord[]) || [];
       }
 
