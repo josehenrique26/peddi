@@ -16,7 +16,7 @@ import {
   listarEntregadores,
   type EntregadorRecord,
 } from "@/services/couriers";
-import { useAdminShell } from "../layout";
+import { useAdminShell } from "@/components/AdminShellContext";
 
 // Rota: /admin/entregadores — Cadastro e gestão dos entregadores da empresa
 export default function AdminEntregadoresPage() {
