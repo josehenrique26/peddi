@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { lerPreco, normalizarCodigo, normalizarSlug } from "./format";
+import { apenasDigitos, lerPreco, normalizarCodigo, normalizarSlug } from "./format";
 export {
   checkoutSchema,
   type CheckoutFormData,
@@ -116,3 +116,21 @@ export const configEmpresaSchema = z.object({
   cor_marca: z.string().default("#FF6A1A"),
   icone_marca: z.string().default("🍕"),
 });
+
+// 7. Validação de Entregadores (RF-EMP-10)
+export const entregadorSchema = z.object({
+  nome: z
+    .string()
+    .trim()
+    .min(2, "Informe o nome do entregador.")
+    .max(100, "O nome deve ter até 100 caracteres."),
+  telefone: z
+    .string()
+    .transform((v) => apenasDigitos(v))
+    .refine(
+      (v) => /^\d{2}9?\d{8}$/.test(v),
+      "Informe um telefone com DDD. Ex.: (83) 90000-0000.",
+    ),
+});
+
+export type EntregadorFormData = z.infer<typeof entregadorSchema>;
