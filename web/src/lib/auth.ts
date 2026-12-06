@@ -4,7 +4,7 @@ export type Perfil = "cliente" | "empresa" | "entregador";
 
 /** Painel inicial de cada perfil (equivale ao homeOf() do protótipo). */
 export const HOME_DO_PERFIL: Record<Perfil, string> = {
-  cliente: "/cardapio",
+  cliente: "/",
   empresa: "/admin/dashboard",
   entregador: "/entregador/disponiveis",
 };

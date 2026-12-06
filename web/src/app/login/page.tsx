@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AuthShell } from "@/components/AuthShell";
+import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/ToastProvider";
 import {
   CONTAS_DEMO,
@@ -217,28 +218,43 @@ function LoginForm() {
           <label htmlFor="f-password">
             Senha<span className="req" aria-hidden="true"> *</span>
           </label>
-          <input
-            id="f-password"
-            type={mostrarSenha ? "text" : "password"}
-            autoComplete="current-password"
-            aria-required="true"
-            aria-invalid={Boolean(errors.password)}
-            aria-describedby="e-password"
-            {...register("password")}
-          />
+          <div style={{ position: "relative" }}>
+            <input
+              id="f-password"
+              type={mostrarSenha ? "text" : "password"}
+              autoComplete="current-password"
+              aria-required="true"
+              aria-invalid={Boolean(errors.password)}
+              aria-describedby="e-password"
+              style={{ paddingRight: 44 }}
+              {...register("password")}
+            />
+            <button
+              type="button"
+              onClick={() => setMostrarSenha((prev) => !prev)}
+              aria-label={mostrarSenha ? "Ocultar senha" : "Mostrar senha"}
+              title={mostrarSenha ? "Ocultar senha" : "Mostrar senha"}
+              style={{
+                position: "absolute",
+                right: 10,
+                top: "50%",
+                transform: "translateY(-50%)",
+                background: "transparent",
+                border: 0,
+                padding: 4,
+                display: "grid",
+                placeItems: "center",
+                color: "var(--muted)",
+                cursor: "pointer",
+              }}
+            >
+              <Icon name={mostrarSenha ? "eyeOff" : "eye"} size={18} />
+            </button>
+          </div>
           <p className="err" id="e-password" role="alert">
             {errors.password?.message || ""}
           </p>
         </div>
-
-        <label className="chk">
-          <input
-            type="checkbox"
-            checked={mostrarSenha}
-            onChange={(e) => setMostrarSenha(e.target.checked)}
-          />{" "}
-          Mostrar senha
-        </label>
 
         {erro ? (
           <p className="err" id="e-form" role="alert" style={{ marginBottom: 12 }}>
