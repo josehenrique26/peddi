@@ -17,7 +17,7 @@ import { useToast } from "@/components/ToastProvider";
 const NAV_ITEMS = [
   { chave: "dashboard", icone: "grid", rotulo: "Dashboard", destino: "/admin/dashboard" },
   { chave: "pedidos", icone: "receipt", rotulo: "Pedidos", destino: "/admin/pedidos" },
-  { chave: "cardapio", icone: "book", rotulo: "Cardápio", destino: "/admin/cardapio" },
+  { chave: "cardapio", icone: "book", rotulo: "Cardápio", destino: "/admin/products" },
   { chave: "entregadores", icone: "bike", rotulo: "Entregadores", destino: "/admin/entregadores" },
   { chave: "config", icone: "sliders", rotulo: "Configurações", destino: "/admin/config" },
 ] as const;

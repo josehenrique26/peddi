@@ -62,13 +62,49 @@ export const cadastroSchema = z
 
 // 3. Validação do Checkout (definida em @/schemas/address e reexportada acima)
 
-// 4. Validação de Produto (CRUD da empresa)
-export const produtoSchema = z.object({
-  nome: z.string().min(2, "Nome do produto é obrigatório"),
-  descricao: z.string().optional(),
-  preco: z.coerce.number().positive("O preço deve ser maior que zero"),
-  categoryId: z.string().min(1, "Selecione uma categoria"),
-  disponivel: z.boolean().default(true),
+// 4. Validação de Produto (CRUD da empresa). O formulário recebe reais e transforma em centavos.
+function converterPrecoCentavos(valor: string): number {
+  const [reais, fracao = ""] = valor.replace(",", ".").split(".");
+  return Number(reais) * 100 + Number(fracao.padEnd(2, "0"));
+}
+
+const precoProdutoReaisSchema = z
+  .string()
+  .trim()
+  .regex(/^\d+(?:[,.]\d{1,2})?$/, "Informe um preço válido, como 45,90.")
+  .refine(
+    (valor) => {
+      const centavos = converterPrecoCentavos(valor);
+      return Number.isSafeInteger(centavos) && centavos > 0;
+    },
+    "O preço deve ser maior que zero e ter no máximo duas casas decimais.",
+  );
+
+export const produtoFormSchema = z.object({
+  nome: z.string().trim().min(2, "Informe o nome do produto.").max(100),
+  descricao: z.string().trim().max(500, "A descrição deve ter até 500 caracteres."),
+  preco: precoProdutoReaisSchema,
+  categoryId: z.string().uuid("Selecione uma categoria válida."),
+  disponivel: z.boolean(),
+});
+
+export const produtoSchema = produtoFormSchema.transform((dados) => ({
+  ...dados,
+  preco: converterPrecoCentavos(dados.preco),
+}));
+
+export const produtoPayloadSchema = z.object({
+  nome: z.string().trim().min(2).max(100),
+  descricao: z.string().trim().max(500).default(""),
+  preco: z.number().int().positive(),
+  categoryId: z.string().uuid(),
+  disponivel: z.boolean(),
+  imagem_url: z.string().url().nullable().optional(),
+  icone_emoji: z.string().max(16).default("🍕"),
+});
+
+export const categoriaSchema = z.object({
+  nome: z.string().trim().min(2, "Informe o nome da categoria.").max(60),
 });
 
 // 5. Validação do Código de Entrega (4 dígitos)
