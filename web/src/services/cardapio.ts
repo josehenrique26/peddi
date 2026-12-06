@@ -8,6 +8,8 @@ import {
 import type { CategoriaRecord, ProdutoRecord } from "@/lib/cardapio";
 
 const FORNO_ID = EMPRESA_FALLBACK.id;
+const COLUNAS_ESTABELECIMENTO_PUBLICO =
+  "id, nome, tipo_negocio, endereco, descricao, slug, logo_url, cor_marca, icone_marca, taxa_entrega, ativo, created_at";
 const BURGER_ID = "11111111-1111-4111-8111-111111111102";
 const LIA_ID = "11111111-1111-4111-8111-111111111103";
 
@@ -280,7 +282,7 @@ export async function obterLojaDoCardapio(slug?: string | null): Promise<Establi
   if (slug) {
     const { data, error } = await supabase
       .from("establishments")
-      .select("*")
+      .select(COLUNAS_ESTABELECIMENTO_PUBLICO)
       .eq("slug", slug)
       .maybeSingle();
 
@@ -289,7 +291,7 @@ export async function obterLojaDoCardapio(slug?: string | null): Promise<Establi
 
   const { data, error } = await supabase
     .from("establishments")
-    .select("*")
+    .select(COLUNAS_ESTABELECIMENTO_PUBLICO)
     .order("ativo", { ascending: false })
     .order("created_at", { ascending: true })
     .limit(1)
@@ -307,7 +309,7 @@ export async function obterLojaPorId(lojaId?: string | null): Promise<Establishm
 
   const { data, error } = await supabase
     .from("establishments")
-    .select("*")
+    .select(COLUNAS_ESTABELECIMENTO_PUBLICO)
     .eq("id", lojaId)
     .maybeSingle();
 

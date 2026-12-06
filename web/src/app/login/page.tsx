@@ -150,7 +150,10 @@ function LoginForm() {
       avisar(`Olá, ${primeiroNome}!`);
 
       const proximo = destinoSeguro(redirectTo);
-      const donoProximo = proximo ? perfilDaRota(proximo) : null;
+      const donoProximo = proximo
+        ? perfilDaRota(proximo) ||
+          (proximo.startsWith("/carrinho") ? "cliente" : null)
+        : null;
       const destinoFinal =
         proximo && (!donoProximo || donoProximo === role)
           ? proximo

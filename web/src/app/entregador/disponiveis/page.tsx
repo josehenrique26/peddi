@@ -4,12 +4,72 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { vincularEntregador } from "@/services/couriers";
+
+interface PerfilEntregador {
+  role: "entregador";
+  establishment_id: string | null;
+}
+
+function isPerfilEntregador(value: unknown): value is PerfilEntregador {
+  if (typeof value !== "object" || value === null || !("role" in value)) {
+    return false;
+  }
+
+  return (
+    value.role === "entregador" &&
+    "establishment_id" in value &&
+    (typeof value.establishment_id === "string" ||
+      value.establishment_id === null)
+  );
+}
 
 // Rota: /entregador/disponiveis — Lista pedidos prontos (mostra apenas bairro e valor) e permite selecionar até 3
 export default function EntregadorDisponiveisPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [selecionados, setSelecionados] = useState<string[]>([]);
+  const [telefone, setTelefone] = useState("");
+  const [codigoConexao, setCodigoConexao] = useState("");
+
+  const {
+    data: perfil,
+    isLoading: carregandoPerfil,
+    error: erroPerfil,
+  } = useQuery({
+    queryKey: ["perfil-entregador"],
+    queryFn: async () => {
+      const {
+        data: { user },
+        error: erroSessao,
+      } = await supabase.auth.getUser();
+
+      if (erroSessao) throw erroSessao;
+      if (!user) throw new Error("Entre na sua conta de entregador.");
+
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("role, establishment_id")
+        .eq("id", user.id)
+        .single();
+
+      if (error) throw error;
+      if (!isPerfilEntregador(data)) {
+        throw new Error("Esta conta não está cadastrada como entregador.");
+      }
+
+      return data;
+    },
+  });
+
+  const vincularMutation = useMutation({
+    mutationFn: () => vincularEntregador(telefone, codigoConexao),
+    onSuccess: async () => {
+      setTelefone("");
+      setCodigoConexao("");
+      await queryClient.invalidateQueries({ queryKey: ["perfil-entregador"] });
+    },
+  });
 
   // Busca pedidos com status 'pronto' que ainda não estão em viagem
   const { data: pedidosProntos = [], isLoading } = useQuery({
@@ -23,6 +83,7 @@ export default function EntregadorDisponiveisPage() {
       if (error) throw error;
       return data || [];
     },
+    enabled: Boolean(perfil?.establishment_id),
     refetchInterval: 5000,
   });
 
@@ -42,35 +103,126 @@ export default function EntregadorDisponiveisPage() {
   // Inicia a viagem chamando a função RPC ou atualizando no banco
   const iniciarViagemMutation = useMutation({
     mutationFn: async () => {
-      // 1. Cria a entrega na tabela deliveries
-      const { data: entrega, error: erroEntrega } = await supabase
-        .from("deliveries")
-        .insert({ status: "em_andamento" })
-        .select()
-        .single();
+      const { data, error } = await supabase.rpc("iniciar_viagem", {
+        p_order_ids: selecionados,
+      });
 
-      if (erroEntrega) throw erroEntrega;
-
-      // 2. Atualiza os pedidos selecionados para 'saiu_para_entrega' e gera o código de 4 dígitos
-      for (const orderId of selecionados) {
-        const codigoAleatorio = Math.floor(1000 + Math.random() * 9000).toString();
-        await supabase
-          .from("orders")
-          .update({
-            status: "saiu_para_entrega",
-            delivery_id: entrega.id,
-            codigo_entrega: codigoAleatorio,
-          })
-          .eq("id", orderId);
+      if (error) throw error;
+      if (typeof data !== "string") {
+        throw new Error("Não foi possível iniciar a viagem.");
       }
-
-      return entrega.id;
+      return data;
     },
     onSuccess: (entregaId) => {
       queryClient.invalidateQueries({ queryKey: ["pedidos-prontos"] });
+      queryClient.invalidateQueries({ queryKey: ["viagem-ativa"] });
       router.push(`/entregador/viagem?id=${entregaId}`);
     },
   });
+
+  if (carregandoPerfil) {
+    return (
+      <p className="py-8 text-center text-gray-500" role="status">
+        Verificando seu vínculo com a empresa...
+      </p>
+    );
+  }
+
+  if (erroPerfil) {
+    return (
+      <div className="mx-auto max-w-xl rounded-2xl border border-red-200 bg-white p-8 text-center">
+        <h1 className="text-xl font-bold text-gray-900">
+          Não foi possível verificar seu cadastro
+        </h1>
+        <p className="mt-2 text-sm text-red-600" role="alert">
+          {erroPerfil.message}
+        </p>
+      </div>
+    );
+  }
+
+  if (!perfil?.establishment_id) {
+    return (
+      <div className="mx-auto max-w-xl rounded-2xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
+        <span className="text-3xl" aria-hidden="true">🛵</span>
+        <h1 className="mt-3 text-2xl font-black text-gray-900">
+          Vincule sua conta à empresa
+        </h1>
+        <p className="mt-2 text-sm text-gray-600">
+          Use o telefone informado pela empresa no seu pré-cadastro e o código
+          de conexão fornecido por ela.
+        </p>
+
+        <form
+          className="mt-6 space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            vincularMutation.mutate();
+          }}
+        >
+          <div>
+            <label
+              htmlFor="vinculo-telefone"
+              className="mb-1 block text-sm font-semibold text-gray-800"
+            >
+              Telefone cadastrado pela empresa
+            </label>
+            <input
+              id="vinculo-telefone"
+              type="tel"
+              autoComplete="tel"
+              required
+              value={telefone}
+              onChange={(event) => setTelefone(event.target.value)}
+              placeholder="(83) 90000-0000"
+              className="w-full rounded-xl border border-gray-300 px-4 py-3"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="vinculo-codigo"
+              className="mb-1 block text-sm font-semibold text-gray-800"
+            >
+              Código de conexão da empresa
+            </label>
+            <input
+              id="vinculo-codigo"
+              type="text"
+              autoComplete="off"
+              required
+              minLength={8}
+              maxLength={8}
+              value={codigoConexao}
+              onChange={(event) =>
+                setCodigoConexao(event.target.value.toUpperCase())
+              }
+              placeholder="AB12CD34"
+              className="w-full rounded-xl border border-gray-300 px-4 py-3 uppercase tracking-widest"
+            />
+          </div>
+
+          {vincularMutation.error ? (
+            <p className="text-sm font-medium text-red-600" role="alert">
+              {vincularMutation.error.message}
+            </p>
+          ) : null}
+
+          <button
+            type="submit"
+            disabled={
+              vincularMutation.isPending ||
+              telefone.replace(/\D/g, "").length < 10 ||
+              codigoConexao.trim().length !== 8
+            }
+            className="w-full rounded-xl bg-orange-600 px-5 py-3 font-bold text-white transition hover:bg-orange-700 disabled:opacity-50"
+          >
+            {vincularMutation.isPending ? "Vinculando..." : "Vincular à empresa"}
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
