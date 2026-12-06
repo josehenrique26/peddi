@@ -86,13 +86,6 @@ export function Navbar() {
     router.refresh();
   }
 
-  const isAreaCliente =
-    pathname.startsWith("/cardapio") ||
-    pathname.startsWith("/carrinho") ||
-    pathname.startsWith("/pedidos");
-  const isAreaEmpresa = pathname.startsWith("/admin");
-  const isAreaEntregador = pathname.startsWith("/entregador");
-
   return (
     <header
       className="demo"
@@ -111,53 +104,72 @@ export function Navbar() {
           <span>Peddi</span>
         </Link>
 
-        <span className="tag">Visão:</span>
-        <nav className="seg" aria-label="Áreas do sistema">
-          <Link href="/cardapio">
-            <button type="button" aria-pressed={isAreaCliente}>
-              <Icon name="bag" size={15} /> Cliente
-            </button>
-          </Link>
-          <Link href="/admin/dashboard">
-            <button type="button" aria-pressed={isAreaEmpresa}>
-              <Icon name="store" size={15} /> Empresa
-            </button>
-          </Link>
-          <Link href="/entregador/disponiveis">
-            <button type="button" aria-pressed={isAreaEntregador}>
-              <Icon name="bike" size={15} /> Entregador
-            </button>
-          </Link>
-        </nav>
-
-        <Link href="/pedidos" className="dbtn">
-          <Icon name="receipt" size={15} /> Meus Pedidos
-        </Link>
-
-        <Link href="/carrinho" className="dbtn">
-          <Icon name="cart" size={15} /> Carrinho ({totalItens})
-        </Link>
-
         <span className="grow" />
 
         {usuario ? (
           <div className="row" style={{ gap: 8 }}>
-            <Link
-              href={
-                usuario.role === "cliente"
-                  ? "/pedidos"
-                  : HOME_DO_PERFIL[usuario.role]
-              }
-              className="dbtn"
-            >
-              <Icon
-                name={usuario.role === "cliente" ? "receipt" : "grid"}
-                size={15}
-              />
-              <span>
-                {usuario.role === "cliente" ? "Meus pedidos" : "Meu painel"}
-              </span>
-            </Link>
+            {usuario.role === "cliente" && (
+              <Link href="/carrinho" className="dbtn">
+                <Icon name="cart" size={15} /> Carrinho ({totalItens})
+              </Link>
+            )}
+            {usuario.role === "entregador" ? (
+              <>
+                <Link
+                  href="/entregador/disponiveis"
+                  className="dbtn"
+                  aria-current={
+                    pathname.startsWith("/entregador/disponiveis")
+                      ? "page"
+                      : undefined
+                  }
+                >
+                  <Icon name="bag" size={15} />
+                  <span>Disponíveis</span>
+                </Link>
+                <Link
+                  href="/entregador/viagem"
+                  className="dbtn"
+                  aria-current={
+                    pathname.startsWith("/entregador/viagem")
+                      ? "page"
+                      : undefined
+                  }
+                >
+                  <Icon name="route" size={15} />
+                  <span>Viagens</span>
+                </Link>
+                <Link
+                  href="/entregador/historico"
+                  className="dbtn"
+                  aria-current={
+                    pathname.startsWith("/entregador/historico")
+                      ? "page"
+                      : undefined
+                  }
+                >
+                  <Icon name="clock" size={15} />
+                  <span>Histórico</span>
+                </Link>
+              </>
+            ) : (
+              <Link
+                href={
+                  usuario.role === "cliente"
+                    ? "/pedidos"
+                    : HOME_DO_PERFIL[usuario.role]
+                }
+                className="dbtn"
+              >
+                <Icon
+                  name={usuario.role === "cliente" ? "receipt" : "grid"}
+                  size={15}
+                />
+                <span>
+                  {usuario.role === "cliente" ? "Meus pedidos" : "Meu painel"}
+                </span>
+              </Link>
+            )}
             <span className="badge b-orange">
               <Icon name="user" size={13} />
               <span>
@@ -175,6 +187,12 @@ export function Navbar() {
           </div>
         ) : (
           <div className="row" style={{ gap: 8 }}>
+            <Link href="/pedidos" className="dbtn">
+              <Icon name="receipt" size={15} /> Meus Pedidos
+            </Link>
+            <Link href="/carrinho" className="dbtn">
+              <Icon name="cart" size={15} /> Carrinho ({totalItens})
+            </Link>
             <Link href="/login" className="dbtn">
               <Icon name="key" size={15} /> Entrar
             </Link>
