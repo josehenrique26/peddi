@@ -25,7 +25,7 @@ import {
   supabase,
   type EstablishmentRecord,
 } from "@/lib/supabase";
-import { useAdminShell } from "../layout";
+import { useAdminShell } from "@/components/AdminShellContext";
 import { Icon } from "@/components/Icon";
 
 type ConfigFormData = z.infer<typeof configEmpresaSchema>;

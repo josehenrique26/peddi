@@ -8,11 +8,51 @@ import {
 import type { CategoriaRecord, ProdutoRecord } from "@/lib/cardapio";
 
 const FORNO_ID = EMPRESA_FALLBACK.id;
+const BURGER_ID = "11111111-1111-4111-8111-111111111102";
+const LIA_ID = "11111111-1111-4111-8111-111111111103";
+
+export const LOJAS_FALLBACK_CARDAPIO: EstablishmentRecord[] = [
+  EMPRESA_FALLBACK,
+  {
+    id: BURGER_ID,
+    owner_id: null,
+    nome: "Burger Quintal",
+    tipo_negocio: "Hamburgueria",
+    endereco: "Av. Beira Rio, 880 — Jardim Camélia",
+    descricao: "Hambúrgueres artesanais, batata rústica e milkshakes feitos na hora.",
+    slug: "burger-quintal",
+    logo_url: null,
+    cor_marca: "#2E9E5B",
+    icone_marca: "🍔",
+    taxa_entrega: 500,
+    ativo: true,
+    codigo_conexao: "BURG731",
+  },
+  {
+    id: LIA_ID,
+    owner_id: null,
+    nome: "Marmitas da Dona Lia",
+    tipo_negocio: "Marmitaria",
+    endereco: "Rua São José, 51 — Bairro Novo",
+    descricao: "Comida caseira feita no dia, servida em marmitas generosas.",
+    slug: "marmitas-dona-lia",
+    logo_url: null,
+    cor_marca: "#C99700",
+    icone_marca: "🍱",
+    taxa_entrega: 400,
+    ativo: false,
+    codigo_conexao: "LIA905",
+  },
+];
 
 export const CATEGORIAS_FALLBACK: CategoriaRecord[] = [
   { id: "22222222-2222-4222-8222-222222222201", establishment_id: FORNO_ID, nome: "Pizzas" },
   { id: "22222222-2222-4222-8222-222222222202", establishment_id: FORNO_ID, nome: "Sobremesas" },
   { id: "22222222-2222-4222-8222-222222222203", establishment_id: FORNO_ID, nome: "Bebidas" },
+  { id: "22222222-2222-4222-8222-222222222204", establishment_id: BURGER_ID, nome: "Hambúrgueres" },
+  { id: "22222222-2222-4222-8222-222222222205", establishment_id: BURGER_ID, nome: "Acompanhamentos" },
+  { id: "22222222-2222-4222-8222-222222222206", establishment_id: BURGER_ID, nome: "Milkshakes" },
+  { id: "22222222-2222-4222-8222-222222222207", establishment_id: LIA_ID, nome: "Marmitas" },
 ];
 
 export const PRODUTOS_FALLBACK: ProdutoRecord[] = [
@@ -117,6 +157,104 @@ export const PRODUTOS_FALLBACK: ProdutoRecord[] = [
   },
 ];
 
+const PRODUTOS_OUTRAS_LOJAS_FALLBACK: ProdutoRecord[] = [
+  {
+    id: "33333333-3333-4333-8333-333333333310",
+    establishment_id: BURGER_ID,
+    category_id: "22222222-2222-4222-8222-222222222204",
+    nome: "Quintal Clássico",
+    descricao: "Blend de 160 g, cheddar, alface, tomate e molho da casa no pão brioche.",
+    preco: 3200,
+    imagem_url: null,
+    icone_emoji: "🍔",
+    disponivel: true,
+  },
+  {
+    id: "33333333-3333-4333-8333-333333333311",
+    establishment_id: BURGER_ID,
+    category_id: "22222222-2222-4222-8222-222222222204",
+    nome: "Bacon Duplo",
+    descricao: "Dois blends de 120 g, bacon crocante, cheddar duplo e cebola caramelizada.",
+    preco: 3900,
+    imagem_url: null,
+    icone_emoji: "🥓",
+    disponivel: true,
+  },
+  {
+    id: "33333333-3333-4333-8333-333333333312",
+    establishment_id: BURGER_ID,
+    category_id: "22222222-2222-4222-8222-222222222204",
+    nome: "Veggie da Horta",
+    descricao: "Hambúrguer de grão-de-bico, rúcula, tomate seco e maionese verde.",
+    preco: 3000,
+    imagem_url: null,
+    icone_emoji: "🥗",
+    disponivel: true,
+  },
+  {
+    id: "33333333-3333-4333-8333-333333333313",
+    establishment_id: BURGER_ID,
+    category_id: "22222222-2222-4222-8222-222222222205",
+    nome: "Batata rústica",
+    descricao: "Batatas com casca, alecrim e páprica, porção de 300 g.",
+    preco: 1600,
+    imagem_url: null,
+    icone_emoji: "🍟",
+    disponivel: true,
+  },
+  {
+    id: "33333333-3333-4333-8333-333333333314",
+    establishment_id: BURGER_ID,
+    category_id: "22222222-2222-4222-8222-222222222206",
+    nome: "Milkshake de Ovomaltine",
+    descricao: "Sorvete de baunilha batido com Ovomaltine crocante, 400 ml.",
+    preco: 1800,
+    imagem_url: null,
+    icone_emoji: "🥤",
+    disponivel: true,
+  },
+  {
+    id: "33333333-3333-4333-8333-333333333315",
+    establishment_id: LIA_ID,
+    category_id: "22222222-2222-4222-8222-222222222207",
+    nome: "Marmita de frango grelhado",
+    descricao: "Arroz, feijão, frango grelhado, farofa e salada.",
+    preco: 2200,
+    imagem_url: null,
+    icone_emoji: "🍱",
+    disponivel: true,
+  },
+  {
+    id: "33333333-3333-4333-8333-333333333316",
+    establishment_id: LIA_ID,
+    category_id: "22222222-2222-4222-8222-222222222207",
+    nome: "Marmita de carne de sol",
+    descricao: "Arroz de leite, feijão verde, carne de sol acebolada e macaxeira.",
+    preco: 2600,
+    imagem_url: null,
+    icone_emoji: "🍛",
+    disponivel: true,
+  },
+];
+
+const TODOS_PRODUTOS_LOJAS_FALLBACK: ProdutoRecord[] = [
+  ...PRODUTOS_FALLBACK,
+  ...PRODUTOS_OUTRAS_LOJAS_FALLBACK,
+];
+
+function localizarLojaFallbackPorSlug(slug?: string | null): EstablishmentRecord {
+  if (!slug) return EMPRESA_FALLBACK;
+  const limpo = slug.trim().toLowerCase();
+  if (limpo === "marmitas-da-dona-lia" || limpo === "marmitas-dona-lia") {
+    return LOJAS_FALLBACK_CARDAPIO[2];
+  }
+  return (
+    LOJAS_FALLBACK_CARDAPIO.find(
+      (l) => l.slug === limpo || l.codigo_conexao.toLowerCase() === limpo,
+    ) ?? EMPRESA_FALLBACK
+  );
+}
+
 function normalizarEstabelecimento(raw: Record<string, unknown>): EstablishmentRecord {
   return {
     id: String(raw.id ?? EMPRESA_FALLBACK.id),
@@ -135,9 +273,9 @@ function normalizarEstabelecimento(raw: Record<string, unknown>): EstablishmentR
   };
 }
 
-/** Busca o estabelecimento pelo slug informado (ex.: ?empresa=forno-da-vila) ou a loja principal ativa. */
+/** Busca o estabelecimento pelo slug informado (ex.: ?loja=forno-da-vila) ou a loja principal ativa. */
 export async function obterLojaDoCardapio(slug?: string | null): Promise<EstablishmentRecord> {
-  if (!isSupabaseConfigured) return EMPRESA_FALLBACK;
+  if (!isSupabaseConfigured) return localizarLojaFallbackPorSlug(slug);
 
   if (slug) {
     const { data, error } = await supabase
@@ -158,12 +296,14 @@ export async function obterLojaDoCardapio(slug?: string | null): Promise<Establi
     .maybeSingle();
 
   if (error) throw error;
-  return data ? normalizarEstabelecimento(data) : EMPRESA_FALLBACK;
+  return data ? normalizarEstabelecimento(data) : localizarLojaFallbackPorSlug(slug);
 }
 
 /** Busca um estabelecimento específico por UUID (usado no carrinho e avisos de conflito de loja). */
 export async function obterLojaPorId(lojaId?: string | null): Promise<EstablishmentRecord> {
-  if (!isSupabaseConfigured || !lojaId) return EMPRESA_FALLBACK;
+  if (!isSupabaseConfigured || !lojaId) {
+    return LOJAS_FALLBACK_CARDAPIO.find((l) => l.id === lojaId) ?? EMPRESA_FALLBACK;
+  }
 
   const { data, error } = await supabase
     .from("establishments")
@@ -177,7 +317,9 @@ export async function obterLojaPorId(lojaId?: string | null): Promise<Establishm
 
 /** Lista as categorias do estabelecimento informado. */
 export async function listarCategoriasDaLoja(lojaId: string): Promise<CategoriaRecord[]> {
-  if (!isSupabaseConfigured) return CATEGORIAS_FALLBACK;
+  if (!isSupabaseConfigured) {
+    return CATEGORIAS_FALLBACK.filter((cat) => cat.establishment_id === lojaId);
+  }
 
   const { data, error } = await supabase
     .from("categories")
@@ -190,7 +332,9 @@ export async function listarCategoriasDaLoja(lojaId: string): Promise<CategoriaR
 
 /** Lista os produtos cadastrados no estabelecimento informado. */
 export async function listarProdutosDaLoja(lojaId: string): Promise<ProdutoRecord[]> {
-  if (!isSupabaseConfigured) return PRODUTOS_FALLBACK;
+  if (!isSupabaseConfigured) {
+    return TODOS_PRODUTOS_LOJAS_FALLBACK.filter((p) => p.establishment_id === lojaId);
+  }
 
   const { data, error } = await supabase
     .from("products")

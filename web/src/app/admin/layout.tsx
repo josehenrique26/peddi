@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { AdminShellContext } from "@/components/AdminShellContext";
 import {
   EMPRESA_FALLBACK,
   isSupabaseConfigured,
@@ -13,16 +14,6 @@ import {
 import { PEDIDOS_FALLBACK } from "@/lib/demo-orders";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/ToastProvider";
-
-interface AdminShellContextValue {
-  abrirMenuMovel: () => void;
-}
-
-const AdminShellContext = createContext<AdminShellContextValue>({
-  abrirMenuMovel: () => {},
-});
-
-export const useAdminShell = () => useContext(AdminShellContext);
 
 const NAV_ITEMS = [
   { chave: "dashboard", icone: "grid", rotulo: "Dashboard", destino: "/admin/dashboard" },
