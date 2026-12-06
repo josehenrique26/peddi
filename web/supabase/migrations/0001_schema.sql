@@ -181,6 +181,7 @@ declare
   v_est_id uuid;
   v_slug text;
   v_code text;
+  v_codigo_empresa text;
 begin
   v_nome := coalesce(nullif(trim(new.raw_user_meta_data ->> 'nome'), ''), 'Usuário Peddi');
   v_role := coalesce((new.raw_user_meta_data ->> 'role')::user_role, 'cliente');
@@ -226,6 +227,14 @@ begin
         500
       )
       returning id into v_est_id;
+    end if;
+  elsif v_role = 'entregador' then
+    v_codigo_empresa := upper(trim(coalesce(new.raw_user_meta_data ->> 'codigo_empresa', '')));
+    if v_codigo_empresa <> '' then
+      select id into v_est_id
+      from establishments
+      where upper(codigo_conexao) = v_codigo_empresa
+      limit 1;
     end if;
   end if;
 
