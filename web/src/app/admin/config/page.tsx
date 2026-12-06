@@ -26,6 +26,11 @@ import {
 } from "@/lib/supabase";
 import { useAdminShell } from "@/components/AdminShellContext";
 import { Icon } from "@/components/Icon";
+import { ImageUpload } from "@/components/ImageUpload";
+import {
+  enviarImagemCatalogo,
+  removerImagemCatalogo,
+} from "@/services/catalog-storage";
 
 type ConfigFormData = z.infer<typeof configEmpresaSchema>;
 
@@ -41,6 +46,8 @@ export default function AdminConfigPage() {
   const [toast, setToast] = useState<ToastMsg | null>(null);
   const [confirmarDesativacao, setConfirmarDesativacao] =
     useState<ConfigFormData | null>(null);
+  const [logoArquivo, setLogoArquivo] = useState<File | null>(null);
+  const [logoRemovida, setLogoRemovida] = useState(false);
 
   function avisar(texto: string, tipo: ToastMsg["tipo"] = "ok") {
     setToast({ texto, tipo });
@@ -115,24 +122,38 @@ export default function AdminConfigPage() {
       };
 
       if (!isSupabaseConfigured) {
-        return registroAtualizado;
+        if (logoArquivo || logoRemovida) {
+          throw new Error("Configure o Supabase para enviar ou remover a logo.");
+        }
+        return { registroAtualizado, avisoLimpeza: null };
       }
 
       // Verifica a duplicidade do slug; a unicidade do código é garantida pelo banco.
-      const { data: conflitoSlug } = await supabase
+      const { data: conflitoSlug, error: erroConflitoSlug } = await supabase
         .from("establishments")
         .select("id")
         .eq("slug", slugNorm)
         .neq("id", empresa.id)
         .maybeSingle();
 
+      if (erroConflitoSlug) throw erroConflitoSlug;
       if (conflitoSlug) {
-        const err: any = new Error("Este identificador já está em uso por outra empresa.");
-        err.campo = "slug";
-        throw err;
+        throw Object.assign(
+          new Error("Este identificador já está em uso por outra empresa."),
+          { campo: "slug" as const },
+        );
       }
 
-      const { error } = await supabase
+      let novaLogoUrl = empresa.logo_url ?? null;
+      let logoEnviadaUrl: string | null = null;
+      if (logoArquivo) {
+        logoEnviadaUrl = await enviarImagemCatalogo("logos", empresa.id, logoArquivo);
+        novaLogoUrl = logoEnviadaUrl;
+      } else if (logoRemovida) {
+        novaLogoUrl = null;
+      }
+
+      const { data: atualizado, error } = await supabase
         .from("establishments")
         .update({
           nome: registroAtualizado.nome,
@@ -144,29 +165,65 @@ export default function AdminConfigPage() {
           ativo: registroAtualizado.ativo,
           cor_marca: registroAtualizado.cor_marca,
           icone_marca: registroAtualizado.icone_marca,
+          logo_url: novaLogoUrl,
         })
-        .eq("id", empresa.id);
+        .eq("id", empresa.id)
+        .select("id")
+        .maybeSingle();
 
       if (error?.code === "23505" && error.message.includes("slug")) {
-        const erroDuplicado = Object.assign(
+        if (logoEnviadaUrl) {
+          await removerImagemCatalogo("logos", empresa.id, logoEnviadaUrl);
+        }
+        throw Object.assign(
           new Error("Este identificador já está em uso por outra empresa."),
-          { campo: "slug" },
+          { campo: "slug" as const },
         );
-        throw erroDuplicado;
       }
-      if (error) throw error;
-      return registroAtualizado;
+      if (error) {
+        if (logoEnviadaUrl) {
+          try {
+            await removerImagemCatalogo("logos", empresa.id, logoEnviadaUrl);
+          } catch {
+            throw new Error(
+              "Não foi possível salvar as configurações; a nova imagem também precisa ser removida no Storage.",
+            );
+          }
+        }
+        throw error;
+      }
+      if (!atualizado) {
+        if (logoEnviadaUrl) {
+          await removerImagemCatalogo("logos", empresa.id, logoEnviadaUrl);
+        }
+        throw new Error("Estabelecimento não encontrado ou sem permissão para atualizar.");
+      }
+
+      let avisoLimpeza: string | null = null;
+      if (empresa.logo_url && empresa.logo_url !== novaLogoUrl) {
+        try {
+          await removerImagemCatalogo("logos", empresa.id, empresa.logo_url);
+        } catch {
+          avisoLimpeza = "Configurações salvas, mas a logo antiga não pôde ser removida do Storage.";
+        }
+      }
+      return {
+        registroAtualizado: { ...registroAtualizado, logo_url: novaLogoUrl },
+        avisoLimpeza,
+      };
     },
-    onSuccess: (atualizada) => {
+    onSuccess: ({ registroAtualizado: atualizada, avisoLimpeza }) => {
       queryClient.setQueryData(["empresa-atual"], atualizada);
       queryClient.invalidateQueries({ queryKey: ["empresa-atual"] });
-      avisar("Configurações salvas.");
+      setLogoArquivo(null);
+      setLogoRemovida(false);
+      avisar(avisoLimpeza || "Configurações salvas.", avisoLimpeza ? "info" : "ok");
     },
-    onError: (err: any) => {
-      if (err?.campo === "slug") {
-        setError(err.campo, { message: err.message });
+    onError: (err: Error & { campo?: string }) => {
+      if (err.campo === "slug") {
+        setError("slug", { message: err.message });
       }
-      avisar(err?.message || "Não foi possível salvar. Confira os campos.", "err");
+      avisar(err.message || "Não foi possível salvar. Confira os campos.", "err");
     },
   });
 
@@ -411,6 +468,22 @@ export default function AdminConfigPage() {
           {/* 4. Identidade visual no cardápio */}
           <section className="panel" aria-labelledby="h-marca">
             <h3 id="h-marca">Identidade visual no cardápio</h3>
+            <ImageUpload
+              id="logo-estabelecimento"
+              label="Logomarca do estabelecimento"
+              imageUrl={logoRemovida ? null : empresa.logo_url ?? null}
+              selectedFile={logoArquivo}
+              placeholder={<span aria-hidden="true" style={{ fontSize: 32 }}>🏪</span>}
+              onSelect={(file) => {
+                setLogoArquivo(file);
+                if (file) setLogoRemovida(false);
+              }}
+              onDiscardSelection={() => setLogoArquivo(null)}
+              onRemoveImage={() => {
+                setLogoArquivo(null);
+                setLogoRemovida(true);
+              }}
+            />
             <div className="marca-previa">
               <span
                 className="marca"

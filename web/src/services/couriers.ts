@@ -1,6 +1,7 @@
 // Serviço de cadastro e gerenciamento dos entregadores da empresa no Supabase.
+import { z } from "zod";
 import { apenasDigitos } from "@/lib/format";
-import { entregadorSchema, type EntregadorFormData } from "@/lib/schemas";
+import { type EntregadorFormData, entregadorSchema } from "@/lib/schemas";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 export interface EntregadorRecord {
@@ -13,7 +14,28 @@ export interface EntregadorRecord {
   created_at: string;
 }
 
-function mensagemErroBanco(error: { code?: string; message?: string } | null): string {
+export interface EntregaHistoricoRecord {
+  id: string;
+  codigo_curto: string | null;
+  concluida_em: string;
+}
+
+export interface HistoricoEntregador {
+  total: number;
+  entregas: EntregaHistoricoRecord[];
+}
+
+interface PedidoEntregueRow {
+  id: string;
+  codigo_curto: string | null;
+  deliveries: { entregador_id: string };
+  created_at: string;
+  order_history: { alterado_em: string; para_status: string }[] | null;
+}
+
+function mensagemErroBanco(
+  error: { code?: string; message?: string } | null,
+): string {
   if (!error) return "Não foi possível concluir a operação.";
   if (["42501", "22023", "23505", "23514"].includes(error.code || "")) {
     return error.message || "Não foi possível concluir a operação.";
@@ -43,16 +65,63 @@ async function obterEstabelecimentoDoDono(): Promise<string> {
   return estabelecimento.id;
 }
 
-export async function listarEntregadores(): Promise<EntregadorRecord[]> {
-  if (!isSupabaseConfigured) return [];
-
+export async function listarEntregadores(
+  establishmentId: string,
+): Promise<EntregadorRecord[]> {
+  if (!isSupabaseConfigured) {
+    throw new Error("Configure o Supabase para consultar os entregadores.");
+  }
+  if (!z.string().uuid().safeParse(establishmentId).success) {
+    throw new Error("Estabelecimento inválido.");
+  }
   const { data, error } = await supabase
     .from("couriers")
-    .select("id, establishment_id, nome, telefone, ativo, profile_id, created_at")
+    .select(
+      "id, establishment_id, nome, telefone, ativo, profile_id, created_at",
+    )
+    .eq("establishment_id", establishmentId)
     .order("created_at", { ascending: false });
 
   if (error) throw new Error(mensagemErroBanco(error));
   return (data ?? []) as EntregadorRecord[];
+}
+
+export async function listarHistoricoEntregador(
+  establishmentId: string,
+  profileId: string,
+): Promise<HistoricoEntregador> {
+  if (!isSupabaseConfigured) {
+    throw new Error(
+      "Configure o Supabase para consultar o histórico de entregas.",
+    );
+  }
+
+  const { data, error, count } = await supabase
+    .from("orders")
+    .select(
+      "id, codigo_curto, created_at, deliveries!inner(entregador_id), order_history(alterado_em, para_status)",
+      { count: "exact" },
+    )
+    .eq("establishment_id", establishmentId)
+    .eq("status", "entregue")
+    .eq("deliveries.entregador_id", profileId)
+    .order("created_at", { ascending: false })
+    .limit(10)
+    .returns<PedidoEntregueRow[]>();
+
+  if (error) throw new Error(mensagemErroBanco(error));
+  return {
+    total: count ?? 0,
+    entregas: (data ?? []).map(
+      ({ id, codigo_curto, created_at, order_history }) => ({
+        id,
+        codigo_curto,
+        concluida_em:
+          order_history?.find((evento) => evento.para_status === "entregue")
+            ?.alterado_em ?? created_at,
+      }),
+    ),
+  };
 }
 
 export async function cadastrarEntregador(
@@ -80,7 +149,9 @@ export async function vincularEntregador(
   codigoConexao: string,
 ): Promise<void> {
   if (!isSupabaseConfigured) {
-    throw new Error("Configure o Supabase para vincular a conta do entregador.");
+    throw new Error(
+      "Configure o Supabase para vincular a conta do entregador.",
+    );
   }
 
   const { error } = await supabase.rpc("vincular_entregador", {

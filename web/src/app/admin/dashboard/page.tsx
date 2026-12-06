@@ -140,7 +140,7 @@ export default function AdminDashboardPage() {
         </button>
         <h1 className="grow">Dashboard</h1>
         <div className="atalhos">
-          <Link className="btn btn-primary btn-sm" href="/admin/cardapio">
+          <Link className="btn btn-primary btn-sm" href="/admin/products">
             <Icon name="plus" size={15} /> Novo produto
           </Link>
           <Link className="btn btn-ghost btn-sm" href="/admin/pedidos">
