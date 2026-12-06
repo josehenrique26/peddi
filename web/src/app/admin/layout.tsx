@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { AdminShellContext } from "@/components/AdminShellContext";
 import {
   isSupabaseConfigured,
   obterEmpresaAtual,
@@ -11,16 +12,7 @@ import {
 } from "@/lib/supabase";
 import { PEDIDOS_FALLBACK } from "@/lib/demo-orders";
 import { Icon } from "@/components/Icon";
-
-interface AdminShellContextValue {
-  abrirMenuMovel: () => void;
-}
-
-const AdminShellContext = createContext<AdminShellContextValue>({
-  abrirMenuMovel: () => {},
-});
-
-export const useAdminShell = () => useContext(AdminShellContext);
+import { useToast } from "@/components/ToastProvider";
 
 const NAV_ITEMS = [
   { chave: "dashboard", icone: "grid", rotulo: "Dashboard", destino: "/admin/dashboard" },
@@ -37,7 +29,16 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { avisar } = useToast();
   const [menuAberto, setMenuAberto] = useState(false);
+
+  async function handleLogout() {
+    await supabase.auth.signOut();
+    avisar("Você saiu da conta.", "info");
+    router.push("/");
+    router.refresh();
+  }
 
   // Fecha a gaveta móvel ao trocar de rota ou pressionar Escape
   useEffect(() => {
@@ -168,6 +169,9 @@ export default function AdminLayout({
           <Link href={`/cardapio?loja=${empresa.slug}`} className="nl">
             <Icon name="eye" size={19} /> Ver como cliente
           </Link>
+          <button type="button" onClick={handleLogout} className="nl">
+            <Icon name="logout" size={19} /> Sair
+          </button>
         </aside>
 
         <div

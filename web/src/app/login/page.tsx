@@ -1,178 +1,288 @@
 "use client";
 
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { loginSchema } from "@/lib/schemas";
-import { z } from "zod";
-import { supabase } from "@/lib/supabase";
-import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import Link from "next/link";
-import { Icon } from "@/components/Icon";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { AuthShell } from "@/components/AuthShell";
+import { useToast } from "@/components/ToastProvider";
+import {
+  CONTAS_DEMO,
+  destinoSeguro,
+  HOME_DO_PERFIL,
+  normalizarPerfil,
+  perfilDaRota,
+  SENHA_DEMO,
+} from "@/lib/auth";
+import { loginSchema } from "@/lib/schemas";
+import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 type LoginFormData = z.infer<typeof loginSchema>;
 
-type PerfilUsuario = "cliente" | "empresa" | "entregador";
-
-function destinoPorPerfil(role: PerfilUsuario) {
-  if (role === "empresa") return "/admin/dashboard";
-  if (role === "entregador") return "/entregador/disponiveis";
-  return "/cardapio";
-}
-
-function redirectPermitido(role: PerfilUsuario, redirectTo: string | null) {
-  if (!redirectTo || !redirectTo.startsWith("/")) return null;
-
-  const permitido =
-    role === "empresa"
-      ? redirectTo.startsWith("/admin")
-      : role === "entregador"
-      ? redirectTo.startsWith("/entregador")
-      : redirectTo.startsWith("/cardapio") ||
-        redirectTo.startsWith("/pedidos") ||
-        redirectTo.startsWith("/carrinho");
-
-  return permitido ? redirectTo : null;
-}
+const FORNO_VILA_ID = "11111111-1111-4111-8111-111111111101";
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTo = searchParams.get("redirectTo");
+  const { avisar } = useToast();
+
   const [erro, setErro] = useState("");
   const [carregando, setCarregando] = useState(false);
+  const [mostrarSenha, setMostrarSenha] = useState(false);
 
   const {
     register,
     handleSubmit,
+    setValue,
+    setFocus,
     formState: { errors },
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
   });
+
+  function preencherLoginDemo(email: string) {
+    setErro("");
+    setValue("email", email, { shouldValidate: true });
+    setValue("password", SENHA_DEMO, { shouldValidate: true });
+    window.setTimeout(() => setFocus("password"), 10);
+  }
 
   async function onSubmit(data: LoginFormData) {
     try {
       setCarregando(true);
       setErro("");
 
-      const { data: authData, error } = await supabase.auth.signInWithPassword({
-        email: data.email,
+      const emailNorm = data.email.trim().toLowerCase();
+      const contaDemo = CONTAS_DEMO.find((c) => c.email === emailNorm);
+
+      // Modo offline / sem variáveis do Supabase configuradas
+      if (!isSupabaseConfigured && contaDemo && data.password === SENHA_DEMO) {
+        const primeiroNome = contaDemo.nome.split(" ")[0];
+        avisar(`Olá, ${primeiroNome}!`);
+        const proximo = destinoSeguro(redirectTo);
+        const donoProximo = proximo ? perfilDaRota(proximo) : null;
+        const destino =
+          proximo && (!donoProximo || donoProximo === contaDemo.role)
+            ? proximo
+            : HOME_DO_PERFIL[contaDemo.role];
+        router.push(destino);
+        return;
+      }
+
+      let { data: authData, error } = await supabase.auth.signInWithPassword({
+        email: emailNorm,
         password: data.password,
       });
 
-      if (error) throw error;
+      // Auto-provisionamento das 3 contas de demonstração (senha peddi123):
+      // Se ainda não existirem no Supabase Auth, cria na hora e vincula o Estabelecimento ao Forno da Vila (seed.sql)
+      if (error && contaDemo && data.password === SENHA_DEMO) {
+        const { data: signUpData, error: signUpError } =
+          await supabase.auth.signUp({
+            email: contaDemo.email,
+            password: data.password,
+            options: {
+              data: {
+                nome: contaDemo.nome,
+                telefone: contaDemo.telefone,
+                role: contaDemo.role,
+                nome_empresa: contaDemo.nomeEmpresa,
+              },
+            },
+          });
 
-      // Descobre o papel do usuário na tabela profiles para direcioná-lo ao painel correto
-      let role = authData.user?.user_metadata?.role || "cliente";
-      if (authData.user) {
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("role")
-          .eq("id", authData.user.id)
-          .maybeSingle();
-        if (profile?.role) role = profile.role;
+        if (!signUpError && signUpData.user) {
+          if (signUpData.session) {
+            authData = {
+              user: signUpData.user,
+              session: signUpData.session,
+            };
+            error = null;
+          } else {
+            const retry = await supabase.auth.signInWithPassword({
+              email: emailNorm,
+              password: data.password,
+            });
+            authData = retry.data;
+            error = retry.error;
+          }
+        }
       }
 
-      const perfil = role as PerfilUsuario;
-      const destino =
-        redirectPermitido(perfil, redirectTo) || destinoPorPerfil(perfil);
+      if (error) throw error;
 
-      router.push(destino);
+      // Garante que a conta demo de empresa (forno@peddi.app) aponte para o Forno da Vila já populado com dados mocados
+      if (authData?.user && emailNorm === "forno@peddi.app") {
+        await supabase
+          .from("establishments")
+          .update({ owner_id: authData.user.id })
+          .eq("id", FORNO_VILA_ID);
+
+        await supabase
+          .from("profiles")
+          .update({ role: "empresa", establishment_id: FORNO_VILA_ID })
+          .eq("id", authData.user.id);
+      }
+
+      let role = normalizarPerfil(
+        contaDemo?.role ?? authData?.user?.user_metadata?.role
+      );
+      let nomeUsuario =
+        contaDemo?.nome ||
+        authData?.user?.user_metadata?.nome ||
+        emailNorm.split("@")[0];
+
+      if (authData?.user) {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("nome, role")
+          .eq("id", authData.user.id)
+          .maybeSingle();
+
+        if (profile?.role) role = normalizarPerfil(profile.role);
+        if (profile?.nome) nomeUsuario = profile.nome;
+      }
+
+      const primeiroNome = String(nomeUsuario).trim().split(" ")[0] || "você";
+      avisar(`Olá, ${primeiroNome}!`);
+
+      const proximo = destinoSeguro(redirectTo);
+      const donoProximo = proximo
+        ? perfilDaRota(proximo) ||
+          (proximo.startsWith("/carrinho") ? "cliente" : null)
+        : null;
+      const destinoFinal =
+        proximo && (!donoProximo || donoProximo === role)
+          ? proximo
+          : HOME_DO_PERFIL[role];
+
+      router.push(destinoFinal);
       router.refresh();
     } catch (err: any) {
-      const msg =
-        err?.message === "Invalid login credentials"
-          ? "E-mail ou senha incorretos. Verifique suas credenciais."
-          : err?.message || "Erro ao realizar login. Verifique suas credenciais.";
-      setErro(msg);
+      const msgBruta = String(err?.message || "");
+      if (msgBruta.toLowerCase().includes("email not confirmed")) {
+        setErro(
+          "Confirme seu e-mail no Supabase ou desative 'Confirm email' em Authentication -> Providers -> Email."
+        );
+      } else {
+        setErro(
+          "E-mail ou senha incorretos. Confira os dados e tente de novo."
+        );
+      }
     } finally {
       setCarregando(false);
     }
   }
 
+  const cadastroHref = redirectTo
+    ? `/cadastro?redirectTo=${encodeURIComponent(redirectTo)}`
+    : "/cadastro";
+
   return (
-    <div className="container py-10" style={{ maxWidth: 460 }}>
-      <section className="panel stack" style={{ padding: "28px 24px" }}>
-        <div className="stack" style={{ gap: 6 }}>
-          <span className="badge b-orange" style={{ alignSelf: "flex-start" }}>
-            <Icon name="key" size={14} /> Acesso ao sistema
-          </span>
-          <h1 style={{ fontSize: "1.9rem" }}>Entrar no Peddi</h1>
-          <p className="muted small">
-            Entre com sua conta de cliente, estabelecimento ou entregador.
+    <AuthShell
+      tipo="login"
+      titulo="Bem-vindo de volta. Seu pedido está te esperando."
+      rodape={
+        <p className="small" style={{ marginTop: 20 }}>
+          Ainda não tem conta? <Link href={cadastroHref}>Criar conta</Link>
+        </p>
+      }
+    >
+      <h1>Entrar</h1>
+      <p className="muted" style={{ margin: "0 0 20px" }}>
+        Use o e-mail e a senha da sua conta.
+      </p>
+
+      <form onSubmit={handleSubmit(onSubmit)} noValidate>
+        <div className="field">
+          <label htmlFor="f-email">
+            E-mail<span className="req" aria-hidden="true"> *</span>
+          </label>
+          <input
+            id="f-email"
+            type="email"
+            placeholder="voce@email.com"
+            autoComplete="username"
+            aria-required="true"
+            aria-invalid={Boolean(errors.email)}
+            aria-describedby="e-email"
+            {...register("email")}
+          />
+          <p className="err" id="e-email" role="alert">
+            {errors.email?.message || ""}
           </p>
         </div>
 
+        <div className="field">
+          <label htmlFor="f-password">
+            Senha<span className="req" aria-hidden="true"> *</span>
+          </label>
+          <input
+            id="f-password"
+            type={mostrarSenha ? "text" : "password"}
+            autoComplete="current-password"
+            aria-required="true"
+            aria-invalid={Boolean(errors.password)}
+            aria-describedby="e-password"
+            {...register("password")}
+          />
+          <p className="err" id="e-password" role="alert">
+            {errors.password?.message || ""}
+          </p>
+        </div>
+
+        <label className="chk">
+          <input
+            type="checkbox"
+            checked={mostrarSenha}
+            onChange={(e) => setMostrarSenha(e.target.checked)}
+          />{" "}
+          Mostrar senha
+        </label>
+
         {erro ? (
-          <div className="banner bn-err" role="alert">
-            <Icon name="alert" size={18} />
-            <div>{erro}</div>
-          </div>
+          <p className="err" id="e-form" role="alert" style={{ marginBottom: 12 }}>
+            {erro}
+          </p>
         ) : null}
 
-        <form onSubmit={handleSubmit(onSubmit)} className="stack" noValidate>
-          <div className="field">
-            <label htmlFor="login-email">
-              E-mail<span className="req" aria-hidden="true"> *</span>
-            </label>
-            <input
-              id="login-email"
-              type="email"
-              autoComplete="email"
-              placeholder="seu@email.com"
-              aria-invalid={Boolean(errors.email)}
-              {...register("email")}
-            />
-            {errors.email ? (
-              <p className="err" role="alert">
-                {errors.email.message}
-              </p>
-            ) : null}
-          </div>
+        <button
+          type="submit"
+          disabled={carregando}
+          className="btn btn-primary btn-lg btn-block"
+        >
+          {carregando ? "Entrando..." : "Entrar"}
+        </button>
+      </form>
 
-          <div className="field">
-            <label htmlFor="login-password">
-              Senha<span className="req" aria-hidden="true"> *</span>
-            </label>
-            <input
-              id="login-password"
-              type="password"
-              autoComplete="current-password"
-              placeholder="••••••"
-              aria-invalid={Boolean(errors.password)}
-              {...register("password")}
-            />
-            {errors.password ? (
-              <p className="err" role="alert">
-                {errors.password.message}
-              </p>
-            ) : null}
-          </div>
-
-          <button
-            type="submit"
-            disabled={carregando}
-            className="btn btn-primary btn-lg btn-block"
-          >
-            {carregando ? "Entrando..." : "Acessar conta"}
-          </button>
-        </form>
-
-        <p className="muted small" style={{ textAlign: "center" }}>
-          Ainda não tem conta?{" "}
-          <Link href="/cadastro" className="strong">
-            Criar conta agora
-          </Link>
-        </p>
-      </section>
-    </div>
+      <div className="demo-acc">
+        <div className="small muted">
+          Contas de demonstração · senha {SENHA_DEMO}
+        </div>
+        <div className="row">
+          {CONTAS_DEMO.map((conta) => (
+            <button
+              key={conta.email}
+              type="button"
+              className="chip"
+              onClick={() => preencherLoginDemo(conta.email)}
+            >
+              {conta.rotulo}
+            </button>
+          ))}
+        </div>
+      </div>
+    </AuthShell>
   );
 }
 
-// Rota: /login — Autenticação com Supabase Auth
+// Rota: /login — Autenticação com Supabase Auth fiel ao protótipo v2
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="container py-10">Carregando...</div>}>
+    <Suspense fallback={<div className="container gate">Carregando...</div>}>
       <LoginForm />
     </Suspense>
   );

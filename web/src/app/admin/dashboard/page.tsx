@@ -28,7 +28,7 @@ import {
 import { BadgeStatus } from "@/components/BadgeStatus";
 import { BarChart } from "@/components/BarChart";
 import { Icon } from "@/components/Icon";
-import { useAdminShell } from "../layout";
+import { useAdminShell } from "@/components/AdminShellContext";
 
 const NOME_PERIODO: Record<"dia" | "semana" | "mes", string> = {
   dia: "hoje, por hora",

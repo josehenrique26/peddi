@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { AuthGate } from "@/components/AuthGate";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
@@ -275,7 +276,10 @@ export default function CarrinhoPage() {
   }
 
   const enviando = criarPedidoMutation.isPending;
-  const requerLogin = isSupabaseConfigured && sessao !== undefined && !sessao.autenticado;
+  const requerLoginOuPerfilCliente =
+    isSupabaseConfigured &&
+    sessao !== undefined &&
+    (!sessao.autenticado || sessao.role !== "cliente");
 
   return (
     <div className="container" style={{ paddingBottom: 48 }}>
@@ -403,30 +407,27 @@ export default function CarrinhoPage() {
           </div>
         </section>
 
-        {/* Coluna 2: Formulário de entrega e pagamento */}
+        {/* Coluna 2: Aviso de login/perfil ou Formulário de entrega e pagamento */}
+        {requerLoginOuPerfilCliente ? (
+          <aside className="sticky-side" aria-label="Autenticação necessária">
+            <AuthGate
+              perfilExigido="cliente"
+              redirectTo="/carrinho"
+              compacto
+              usuarioInicial={
+                sessao?.autenticado
+                  ? { nome: sessao.nome || "usuário", role: sessao.role }
+                  : null
+              }
+            />
+          </aside>
+        ) : (
         <form
           onSubmit={handleSubmit(onSubmit)}
           className="panel sticky-side"
           noValidate
         >
           <h2 style={{ fontSize: "1.2rem", marginBottom: 14 }}>Dados para entrega</h2>
-
-          {requerLogin && (
-            <div className="banner bn-info" role="status" style={{ marginBottom: 14 }}>
-              <Icon name="key" size={18} />
-              <div>
-                Entre na sua conta para finalizar o pedido. Seus itens e endereço preenchido
-                serão mantidos.{" "}
-                <button
-                  type="button"
-                  className="linkish"
-                  onClick={redirecionarParaLoginSalvandoRascunho}
-                >
-                  Entrar agora
-                </button>
-              </div>
-            </div>
-          )}
 
           {erroEnvio && (
             <div className="banner bn-err" role="alert" style={{ marginBottom: 14 }}>
@@ -663,11 +664,10 @@ export default function CarrinhoPage() {
           >
             {enviando
               ? "Enviando pedido..."
-              : requerLogin
-                ? `Entrar e finalizar · ${brl(totais.total)}`
-                : `Confirmar pedido · ${brl(totais.total)}`}
+              : `Confirmar pedido · ${brl(totais.total)}`}
           </button>
         </form>
+        )}
       </div>
 
       <ConfirmDialog

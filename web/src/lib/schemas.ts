@@ -8,26 +8,57 @@ export {
   REGEX_TELEFONE,
 } from "@/schemas/address";
 
-// 1. Validação de Login
+// 1. Validação de Login (mensagens idênticas ao protótipo)
 export const loginSchema = z.object({
-  email: z.string().email("Informe um e-mail válido"),
-  password: z.string().min(6, "A senha deve ter no mínimo 6 caracteres"),
+  email: z.string().trim().email("Informe um e-mail válido."),
+  password: z.string().min(1, "Informe a senha."),
 });
 
-// 2. Validação de Cadastro
-export const cadastroSchema = z.object({
-  nome: z.string().min(3, "Nome deve ter no mínimo 3 caracteres"),
-  email: z.string().email("Informe um e-mail válido"),
-  telefone: z
-    .string()
-    .min(10, "Informe um telefone com DDD. Ex.: (83) 90000-0000")
-    .regex(/^\(?\d{2}\)?\s?9?\d{4}-?\d{4}$/, "Telefone inválido. Use o formato (83) 99999-9999"),
-  password: z.string().min(6, "A senha deve ter no mínimo 6 caracteres"),
-  role: z.enum(["cliente", "empresa", "entregador"], {
-    errorMap: () => ({ message: "Selecione um perfil de acesso" }),
-  }),
-  nomeEmpresa: z.string().optional(),
-});
+// 2. Validação de Cadastro (mensagens e campos condicionais idênticos ao viewRegister do protótipo)
+export const cadastroSchema = z
+  .object({
+    nome: z.string().trim().min(3, "Informe seu nome completo."),
+    email: z.string().trim().email("Informe um e-mail válido."),
+    telefone: z
+      .string()
+      .refine(
+        (v) => v.replace(/\D/g, "").length >= 10,
+        "Informe um telefone com DDD."
+      ),
+    role: z.enum(["cliente", "empresa", "entregador"], {
+      errorMap: () => ({ message: "Selecione um perfil de acesso." }),
+    }),
+    nomeEmpresa: z.string().optional().default(""),
+    tipoNegocio: z.string().optional().default("Pizzaria"),
+    enderecoEmpresa: z.string().optional().default(""),
+    password: z.string().min(6, "Use ao menos 6 caracteres."),
+    confirm: z.string().min(1, "Confirme a senha."),
+  })
+  .superRefine((dados, ctx) => {
+    if (dados.confirm !== dados.password) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["confirm"],
+        message: "As senhas não conferem.",
+      });
+    }
+    if (dados.role === "empresa") {
+      if ((dados.nomeEmpresa || "").trim().length < 2) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["nomeEmpresa"],
+          message: "Informe o nome do estabelecimento.",
+        });
+      }
+      if ((dados.enderecoEmpresa || "").trim().length < 5) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["enderecoEmpresa"],
+          message: "Informe o endereço.",
+        });
+      }
+    }
+  });
 
 // 3. Validação do Checkout (definida em @/schemas/address e reexportada acima)
 

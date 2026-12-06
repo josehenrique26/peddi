@@ -22,7 +22,7 @@ import {
 import { ESTADOS_PEDIDO, PAGAMENTOS_ROTULO } from "@/lib/reports";
 import { BadgeStatus } from "@/components/BadgeStatus";
 import { Icon } from "@/components/Icon";
-import { useAdminShell } from "../layout";
+import { useAdminShell } from "@/components/AdminShellContext";
 
 const COLUNAS = [
   { chave: "recebido", rotulo: "Recebidos", icone: "inbox" },
