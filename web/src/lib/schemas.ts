@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { apenasDigitos, lerPreco, normalizarCodigo, normalizarSlug } from "./format";
+import { apenasDigitos, lerPreco, normalizarSlug } from "./format";
 export {
   checkoutSchema,
   type CheckoutFormData,
@@ -67,13 +67,6 @@ export const configEmpresaSchema = z.object({
     .refine(
       (v) => v.length >= 3 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(v),
       "Use ao menos 3 caracteres: letras minúsculas, números e hífen."
-    ),
-  codigo_conexao: z
-    .string()
-    .transform((v) => normalizarCodigo(v))
-    .refine(
-      (v) => /^[A-Z0-9]{4,10}$/.test(v),
-      "Use de 4 a 10 letras ou números, sem espaços."
     ),
   taxa_campo: z
     .string()

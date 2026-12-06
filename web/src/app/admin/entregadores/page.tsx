@@ -8,8 +8,10 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/ToastProvider";
-import { apenasDigitos, formatarTelefone } from "@/lib/format";
+import { formatarTelefone } from "@/lib/format";
 import { entregadorSchema, type EntregadorFormData } from "@/lib/schemas";
+import { obterEmpresaAtual } from "@/lib/supabase";
+import { gerarCodigoConexao } from "@/services/connection-code";
 import {
   cadastrarEntregador,
   definirEntregadorAtivo,
@@ -25,7 +27,15 @@ export default function AdminEntregadoresPage() {
   const { abrirMenuMovel } = useAdminShell();
   const [entregadorParaStatus, setEntregadorParaStatus] =
     useState<EntregadorRecord | null>(null);
-  const [codigoConexao] = useState("VILA8842");
+
+  const {
+    data: empresa,
+    isLoading: carregandoEmpresa,
+    error: erroEmpresa,
+  } = useQuery({
+    queryKey: ["empresa-atual"],
+    queryFn: obterEmpresaAtual,
+  });
 
   const {
     register,
@@ -72,16 +82,32 @@ export default function AdminEntregadoresPage() {
     },
   });
 
+  const codigoMutation = useMutation({
+    mutationFn: gerarCodigoConexao,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["empresa-atual"] });
+      avisar("Novo código de conexão gerado.");
+    },
+    onError: (erro: Error) => {
+      avisar(erro.message, "err");
+    },
+  });
+
   function cadastrar(dados: EntregadorFormData) {
     cadastrarMutation.mutate(dados);
   }
 
   async function copiarCodigo() {
+    if (!empresa) {
+      avisar("O código de conexão ainda não está disponível.", "err");
+      return;
+    }
+
     try {
-      await navigator.clipboard.writeText(codigoConexao);
-      avisar("Código copiado.");
+      await navigator.clipboard.writeText(empresa.codigo_conexao);
+      avisar("Código de conexão copiado.");
     } catch {
-      avisar(`Copie manualmente: ${codigoConexao}`, "info");
+      avisar(`Copie manualmente: ${empresa.codigo_conexao}`, "info");
     }
   }
 
@@ -200,17 +226,43 @@ export default function AdminEntregadoresPage() {
 
         <section className="panel" aria-labelledby="titulo-codigo">
           <h3 id="titulo-codigo">Código de conexão</h3>
-          <div className="banner bn-info" style={{ justifyContent: "space-between" }}>
-            <div>
-              <span className="muted small">Código ilustrativo até o RF-EMP-11</span>
-              <strong className="block" style={{ fontSize: 24, letterSpacing: 2 }}>
-                {codigoConexao}
-              </strong>
+          {carregandoEmpresa ? (
+            <p className="muted" role="status">Carregando código...</p>
+          ) : erroEmpresa ? (
+            <div className="banner bn-danger" role="alert">
+              <Icon name="alert" size={20} />
+              <span>{erroEmpresa.message}</span>
             </div>
-            <button type="button" className="btn btn-ghost" onClick={copiarCodigo}>
-              Copiar código
-            </button>
-          </div>
+          ) : empresa ? (
+            <>
+              <div className="banner bn-info" style={{ justifyContent: "space-between" }}>
+                <div>
+                  <span className="muted small">Código atual da empresa</span>
+                  <strong className="block" style={{ fontSize: 24, letterSpacing: 2 }}>
+                    {empresa.codigo_conexao}
+                  </strong>
+                </div>
+                <div className="row">
+                  <button type="button" className="btn btn-ghost" onClick={copiarCodigo}>
+                    Copiar código
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={codigoMutation.isPending}
+                    onClick={() => codigoMutation.mutate()}
+                  >
+                    {codigoMutation.isPending ? "Gerando..." : "Gerar novo código"}
+                  </button>
+                </div>
+              </div>
+              <p className="hint">
+                Compartilhe este código com o entregador para confirmar o vínculo com a empresa.
+              </p>
+            </>
+          ) : (
+            <p className="err" role="alert">Nenhum estabelecimento vinculado à conta.</p>
+          )}
         </section>
       </div>
 

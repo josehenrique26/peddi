@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  EMPRESA_FALLBACK,
   isSupabaseConfigured,
   obterEmpresaAtual,
   supabase,
@@ -53,14 +52,19 @@ export default function AdminLayout({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const { data: empresa = EMPRESA_FALLBACK } = useQuery({
+  const {
+    data: empresa,
+    isLoading: empresaCarregando,
+    error: erroEmpresa,
+  } = useQuery({
     queryKey: ["empresa-atual"],
     queryFn: obterEmpresaAtual,
   });
 
   const { data: qtdNovos = 0 } = useQuery({
-    queryKey: ["admin-pedidos-novos-count", empresa.id],
+    queryKey: ["admin-pedidos-novos-count", empresa?.id],
     queryFn: async () => {
+      if (!empresa) throw new Error("Estabelecimento não carregado.");
       if (!isSupabaseConfigured) {
         return PEDIDOS_FALLBACK.filter((p) => p.status === "recebido").length;
       }
@@ -73,8 +77,28 @@ export default function AdminLayout({
       }
       return count ?? 0;
     },
+    enabled: Boolean(empresa),
     refetchInterval: 5000,
   });
+
+  if (!empresa) {
+    const mensagem = empresaCarregando
+      ? "Carregando estabelecimento..."
+      : erroEmpresa instanceof Error
+        ? erroEmpresa.message
+        : "Nenhum estabelecimento disponível para esta conta.";
+
+    return (
+      <div className="adm">
+        <main className="adm-main">
+          <section className="panel" role={empresaCarregando ? "status" : "alert"}>
+            <h2>{empresaCarregando ? "Aguarde" : "Não foi possível carregar a empresa"}</h2>
+            <p>{mensagem}</p>
+          </section>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <AdminShellContext.Provider

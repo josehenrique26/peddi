@@ -9,7 +9,6 @@ import { z } from "zod";
 import { configEmpresaSchema } from "@/lib/schemas";
 import {
   lerPreco,
-  normalizarCodigo,
   normalizarSlug,
   precoParaCampo,
 } from "@/lib/format";
@@ -70,7 +69,6 @@ export default function AdminConfigPage() {
       endereco: empresa.endereco,
       descricao: empresa.descricao || "",
       slug: empresa.slug,
-      codigo_conexao: empresa.codigo_conexao,
       taxa_campo: precoParaCampo(empresa.taxa_entrega),
       ativo: empresa.ativo,
       cor_marca: empresa.cor_marca,
@@ -86,7 +84,6 @@ export default function AdminConfigPage() {
         endereco: empresa.endereco,
         descricao: empresa.descricao || "",
         slug: empresa.slug,
-        codigo_conexao: empresa.codigo_conexao,
         taxa_campo: precoParaCampo(empresa.taxa_entrega),
         ativo: empresa.ativo,
         cor_marca: empresa.cor_marca,
@@ -102,7 +99,6 @@ export default function AdminConfigPage() {
   const salvarMutation = useMutation({
     mutationFn: async (dados: ConfigFormData) => {
       const slugNorm = normalizarSlug(dados.slug);
-      const codeNorm = normalizarCodigo(dados.codigo_conexao);
       const taxaCentavos = lerPreco(dados.taxa_campo);
 
       const registroAtualizado: EstablishmentRecord = {
@@ -112,7 +108,6 @@ export default function AdminConfigPage() {
         endereco: dados.endereco.trim(),
         descricao: (dados.descricao ?? "").trim(),
         slug: slugNorm,
-        codigo_conexao: codeNorm,
         taxa_entrega: taxaCentavos,
         ativo: Boolean(dados.ativo),
         cor_marca: dados.cor_marca,
@@ -123,7 +118,7 @@ export default function AdminConfigPage() {
         return registroAtualizado;
       }
 
-      // Verifica duplicidade de slug ou código de acesso em outras empresas
+      // Verifica a duplicidade do slug; a unicidade do código é garantida pelo banco.
       const { data: conflitoSlug } = await supabase
         .from("establishments")
         .select("id")
@@ -137,19 +132,6 @@ export default function AdminConfigPage() {
         throw err;
       }
 
-      const { data: conflitoCodigo } = await supabase
-        .from("establishments")
-        .select("id")
-        .eq("codigo_conexao", codeNorm)
-        .neq("id", empresa.id)
-        .maybeSingle();
-
-      if (conflitoCodigo) {
-        const err: any = new Error("Este código já está em uso por outra empresa.");
-        err.campo = "codigo_conexao";
-        throw err;
-      }
-
       const { error } = await supabase
         .from("establishments")
         .update({
@@ -158,7 +140,6 @@ export default function AdminConfigPage() {
           endereco: registroAtualizado.endereco,
           descricao: registroAtualizado.descricao,
           slug: registroAtualizado.slug,
-          codigo_conexao: registroAtualizado.codigo_conexao,
           taxa_entrega: registroAtualizado.taxa_entrega,
           ativo: registroAtualizado.ativo,
           cor_marca: registroAtualizado.cor_marca,
@@ -166,6 +147,13 @@ export default function AdminConfigPage() {
         })
         .eq("id", empresa.id);
 
+      if (error?.code === "23505" && error.message.includes("slug")) {
+        const erroDuplicado = Object.assign(
+          new Error("Este identificador já está em uso por outra empresa."),
+          { campo: "slug" },
+        );
+        throw erroDuplicado;
+      }
       if (error) throw error;
       return registroAtualizado;
     },
@@ -175,7 +163,7 @@ export default function AdminConfigPage() {
       avisar("Configurações salvas.");
     },
     onError: (err: any) => {
-      if (err?.campo === "slug" || err?.campo === "codigo_conexao") {
+      if (err?.campo === "slug") {
         setError(err.campo, { message: err.message });
       }
       avisar(err?.message || "Não foi possível salvar. Confira os campos.", "err");
@@ -198,6 +186,15 @@ export default function AdminConfigPage() {
       avisar("Link copiado.");
     } catch {
       avisar(`Copie manualmente: ${link}`, "info");
+    }
+  }
+
+  async function copiarCodigoConexao() {
+    try {
+      await navigator.clipboard.writeText(empresa.codigo_conexao);
+      avisar("Código de conexão copiado.");
+    } catch {
+      avisar(`Copie manualmente: ${empresa.codigo_conexao}`, "info");
     }
   }
 
@@ -334,23 +331,22 @@ export default function AdminConfigPage() {
               </div>
 
               <div className="field">
-                <label htmlFor="f-code">
-                  Código de acesso<span className="req" aria-hidden="true"> *</span>
-                </label>
+                <label htmlFor="f-code">Código de conexão</label>
                 <input
                   id="f-code"
                   type="text"
-                  autoCapitalize="characters"
-                  aria-required="true"
-                  aria-invalid={Boolean(errors.codigo_conexao)}
-                  {...register("codigo_conexao")}
+                  value={empresa.codigo_conexao}
+                  readOnly
+                  aria-readonly="true"
                 />
-                <p className="hint">4 a 10 letras ou números.</p>
-                {errors.codigo_conexao ? (
-                  <p className="err" role="alert">
-                    {errors.codigo_conexao.message}
-                  </p>
-                ) : null}
+                <p className="hint">O código é gerenciado na tela Entregadores.</p>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={copiarCodigoConexao}
+                >
+                  Copiar código
+                </button>
               </div>
             </div>
 
