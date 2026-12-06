@@ -1,6 +1,12 @@
-// RF-GEN-04 | Proteção de rotas e redirecionamento por perfil (Next.js Middleware + @supabase/ssr)
+// RF-GEN-04 | Proteção de rotas e restrição de acesso por perfil (Next.js Middleware + @supabase/ssr)
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import {
+  destinoSeguro,
+  HOME_DO_PERFIL,
+  normalizarPerfil,
+  perfilDaRota,
+} from "@/lib/auth";
 
 export async function middleware(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -10,7 +16,7 @@ export async function middleware(request: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-  // Se o ambiente local ainda não tiver as chaves configuradas, permite navegação para demonstração/testes
+  // Se o ambiente local estiver rodando sem chaves do Supabase, permite navegação para demonstração
   if (!supabaseUrl || !supabaseAnonKey || supabaseUrl.includes("placeholder")) {
     return supabaseResponse;
   }
@@ -34,65 +40,77 @@ export async function middleware(request: NextRequest) {
     },
   });
 
+  // Propaga cookies renovados pelo @supabase/ssr para respostas de rewrite/redirect
+  function comCookies(resposta: NextResponse): NextResponse {
+    for (const cookie of supabaseResponse.cookies.getAll()) {
+      resposta.cookies.set(cookie);
+    }
+    return resposta;
+  }
+
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { pathname } = request.nextUrl;
+  const { pathname, search } = request.nextUrl;
+  const caminhoCompleto = `${pathname}${search}`;
+  const perfilExigido = perfilDaRota(pathname);
+  const isRotaAuth =
+    pathname.startsWith("/login") || pathname.startsWith("/cadastro");
 
-  const isRotaAdmin = pathname.startsWith("/admin");
-  const isRotaEntregador = pathname.startsWith("/entregador");
-  const isRotaClienteProtegida = pathname.startsWith("/pedidos");
-  const isRotaAuth = pathname.startsWith("/login") || pathname.startsWith("/cadastro");
-
-  // 1) Redireciona para /login se tentar acessar rota restrita sem sessão ativa
-  if (!user && (isRotaAdmin || isRotaEntregador || isRotaClienteProtegida)) {
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = "/login";
-    loginUrl.searchParams.set("redirectTo", pathname);
-    return NextResponse.redirect(loginUrl);
+  // 1) Visitante sem sessão tentando acessar área restrita (/admin/*, /entregador/* ou /pedidos/*):
+  //    Exibe o aviso "Entre para continuar" do protótipo (mantendo a URL original via rewrite).
+  if (!user && perfilExigido) {
+    const gateUrl = request.nextUrl.clone();
+    gateUrl.pathname = "/acesso";
+    gateUrl.search = "";
+    gateUrl.searchParams.set("perfil", perfilExigido);
+    gateUrl.searchParams.set("next", caminhoCompleto);
+    return comCookies(NextResponse.rewrite(gateUrl));
   }
 
-  // 2) Se autenticado, verifica o papel na tabela profiles (com fallback para user_metadata no 1º acesso)
-  if (user && (isRotaAdmin || isRotaEntregador || isRotaAuth)) {
+  // 2) Usuário autenticado: valida papel na tabela profiles (com fallback para user_metadata no 1º acesso)
+  if (user && (perfilExigido || isRotaAuth)) {
     const { data: profile } = await supabase
       .from("profiles")
-      .select("role")
+      .select("nome, role")
       .eq("id", user.id)
       .maybeSingle();
 
-    const role = (profile?.role || user.user_metadata?.role || "cliente") as
-      | "cliente"
-      | "empresa"
-      | "entregador";
+    const role = normalizarPerfil(profile?.role ?? user.user_metadata?.role);
+    const nome =
+      profile?.nome ||
+      user.user_metadata?.nome ||
+      user.email?.split("@")[0] ||
+      "usuário";
 
-    const homeDoPerfil =
-      role === "empresa"
-        ? "/admin/dashboard"
-        : role === "entregador"
-        ? "/entregador/disponiveis"
-        : "/cardapio";
-
-    // Se já estiver logado e acessar /login ou /cadastro, vai direto para o painel do seu perfil
+    // Se já está autenticado e acessa /login ou /cadastro, envia para o destino compatível ou painel do perfil
     if (isRotaAuth) {
-      const destUrl = request.nextUrl.clone();
-      destUrl.pathname = homeDoPerfil;
-      destUrl.search = "";
-      return NextResponse.redirect(destUrl);
+      const redirectTo = destinoSeguro(
+        request.nextUrl.searchParams.get("redirectTo")
+      );
+      const donoDoDestino = redirectTo ? perfilDaRota(redirectTo) : null;
+      const destinoPermitido =
+        redirectTo && (!donoDoDestino || donoDoDestino === role)
+          ? redirectTo
+          : HOME_DO_PERFIL[role];
+
+      return comCookies(
+        NextResponse.redirect(new URL(destinoPermitido, request.url))
+      );
     }
 
-    // Isolamento de área administrativa (/admin/* apenas para perfil 'empresa')
-    if (isRotaAdmin && role !== "empresa") {
-      const destUrl = request.nextUrl.clone();
-      destUrl.pathname = homeDoPerfil;
-      return NextResponse.redirect(destUrl);
-    }
-
-    // Isolamento de área do entregador (/entregador/* apenas para perfil 'entregador')
-    if (isRotaEntregador && role !== "entregador") {
-      const destUrl = request.nextUrl.clone();
-      destUrl.pathname = homeDoPerfil;
-      return NextResponse.redirect(destUrl);
+    // Se está autenticado em outro perfil (ex.: cliente tentando acessar /admin/*),
+    // exibe o aviso "Esta área é para..." com opção "Trocar de conta" (igual à função gate() do protótipo).
+    if (perfilExigido && role !== perfilExigido) {
+      const gateUrl = request.nextUrl.clone();
+      gateUrl.pathname = "/acesso";
+      gateUrl.search = "";
+      gateUrl.searchParams.set("perfil", perfilExigido);
+      gateUrl.searchParams.set("next", caminhoCompleto);
+      gateUrl.searchParams.set("atual", role);
+      gateUrl.searchParams.set("nome", nome);
+      return comCookies(NextResponse.rewrite(gateUrl));
     }
   }
 

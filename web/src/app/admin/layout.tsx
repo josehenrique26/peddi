@@ -2,26 +2,18 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { AdminShellContext } from "@/components/AdminShellContext";
 import {
   EMPRESA_FALLBACK,
+  EMPRESA_VAZIA,
   isSupabaseConfigured,
   obterEmpresaAtual,
   supabase,
 } from "@/lib/supabase";
 import { PEDIDOS_FALLBACK } from "@/lib/demo-orders";
 import { Icon } from "@/components/Icon";
-
-interface AdminShellContextValue {
-  abrirMenuMovel: () => void;
-}
-
-const AdminShellContext = createContext<AdminShellContextValue>({
-  abrirMenuMovel: () => {},
-});
-
-export const useAdminShell = () => useContext(AdminShellContext);
 
 const NAV_ITEMS = [
   { chave: "dashboard", icone: "grid", rotulo: "Dashboard", destino: "/admin/dashboard" },
@@ -38,7 +30,24 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const queryClient = useQueryClient();
   const [menuAberto, setMenuAberto] = useState(false);
+
+  // Invalida caches do painel ao trocar de conta sem recarregar a página
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(() => {
+      queryClient.invalidateQueries({ queryKey: ["empresa-atual"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-pedidos"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-pedidos"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-pedidos-novos-count"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-produtos"] });
+      queryClient.invalidateQueries({ queryKey: ["categorias"] });
+    });
+    return () => subscription.unsubscribe();
+  }, [queryClient]);
 
   // Fecha a gaveta móvel ao trocar de rota ou pressionar Escape
   useEffect(() => {
@@ -53,23 +62,26 @@ export default function AdminLayout({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const { data: empresa = EMPRESA_FALLBACK } = useQuery({
+  const { data: empresa = isSupabaseConfigured ? EMPRESA_VAZIA : EMPRESA_FALLBACK } = useQuery({
     queryKey: ["empresa-atual"],
     queryFn: obterEmpresaAtual,
   });
 
   const { data: qtdNovos = 0 } = useQuery({
     queryKey: ["admin-pedidos-novos-count", empresa.id],
+    enabled: !isSupabaseConfigured || Boolean(empresa.id),
     queryFn: async () => {
       if (!isSupabaseConfigured) {
         return PEDIDOS_FALLBACK.filter((p) => p.status === "recebido").length;
       }
+      if (!empresa.id) return 0;
       const { count, error } = await supabase
         .from("orders")
         .select("*", { count: "exact", head: true })
+        .eq("establishment_id", empresa.id)
         .eq("status", "recebido");
       if (error) {
-        return PEDIDOS_FALLBACK.filter((p) => p.status === "recebido").length;
+        return 0;
       }
       return count ?? 0;
     },
@@ -138,12 +150,6 @@ export default function AdminLayout({
               );
             })}
           </nav>
-
-          <span className="sp" />
-
-          <Link href={`/cardapio?loja=${empresa.slug}`} className="nl">
-            <Icon name="eye" size={19} /> Ver como cliente
-          </Link>
         </aside>
 
         <div

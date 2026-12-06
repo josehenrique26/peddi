@@ -3,7 +3,13 @@
 import { Suspense, useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
-import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import {
+  EMPRESA_FALLBACK,
+  EMPRESA_VAZIA,
+  isSupabaseConfigured,
+  obterEmpresaAtual,
+  supabase,
+} from "@/lib/supabase";
 import {
   PEDIDOS_FALLBACK,
   type OrderHistoryRecord,
@@ -22,7 +28,7 @@ import {
 import { ESTADOS_PEDIDO, PAGAMENTOS_ROTULO } from "@/lib/reports";
 import { BadgeStatus } from "@/components/BadgeStatus";
 import { Icon } from "@/components/Icon";
-import { useAdminShell } from "../layout";
+import { useAdminShell } from "@/components/AdminShellContext";
 
 const COLUNAS = [
   { chave: "recebido", rotulo: "Recebidos", icone: "inbox" },
@@ -98,14 +104,22 @@ function KanbanPedidosContent() {
     }, 3600);
   }
 
+  const { data: empresa = isSupabaseConfigured ? EMPRESA_VAZIA : EMPRESA_FALLBACK } = useQuery({
+    queryKey: ["empresa-atual"],
+    queryFn: obterEmpresaAtual,
+  });
+
   const { data: pedidos = [], isLoading } = useQuery<OrderRecord[]>({
-    queryKey: ["admin-pedidos"],
+    queryKey: ["admin-pedidos", empresa.id],
+    enabled: !isSupabaseConfigured || Boolean(empresa.id),
     queryFn: async () => {
       if (!isSupabaseConfigured) return pedidosLocais;
+      if (!empresa.id) return [];
 
       const { data, error } = await supabase
         .from("orders")
         .select("*, order_items(*, products(nome, preco)), order_history(*)")
+        .eq("establishment_id", empresa.id)
         .order("created_at", { ascending: false });
 
       if (error) {
@@ -113,8 +127,9 @@ function KanbanPedidosContent() {
         const { data: basico, error: erroBasico } = await supabase
           .from("orders")
           .select("*, order_items(*, products(nome, preco))")
+          .eq("establishment_id", empresa.id)
           .order("created_at", { ascending: false });
-        if (erroBasico) return pedidosLocais;
+        if (erroBasico) return [];
         return (basico as OrderRecord[]) || [];
       }
 

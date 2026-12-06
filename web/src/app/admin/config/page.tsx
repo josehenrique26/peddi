@@ -20,12 +20,13 @@ import {
 } from "@/lib/reports";
 import {
   EMPRESA_FALLBACK,
+  EMPRESA_VAZIA,
   isSupabaseConfigured,
   obterEmpresaAtual,
   supabase,
   type EstablishmentRecord,
 } from "@/lib/supabase";
-import { useAdminShell } from "../layout";
+import { useAdminShell } from "@/components/AdminShellContext";
 import { Icon } from "@/components/Icon";
 
 type ConfigFormData = z.infer<typeof configEmpresaSchema>;
@@ -50,7 +51,7 @@ export default function AdminConfigPage() {
     }, 3800);
   }
 
-  const { data: empresa = EMPRESA_FALLBACK, isLoading } = useQuery({
+  const { data: empresa = isSupabaseConfigured ? EMPRESA_VAZIA : EMPRESA_FALLBACK, isLoading } = useQuery({
     queryKey: ["empresa-atual"],
     queryFn: obterEmpresaAtual,
   });

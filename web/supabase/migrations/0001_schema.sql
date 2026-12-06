@@ -175,20 +175,37 @@ language plpgsql security definer set search_path = public as $$
 declare
   v_role user_role;
   v_nome text;
+  v_tipo text;
+  v_endereco text;
+  v_icone text;
   v_est_id uuid;
   v_slug text;
   v_code text;
+  v_codigo_empresa text;
 begin
   v_nome := coalesce(nullif(trim(new.raw_user_meta_data ->> 'nome'), ''), 'Usuário Peddi');
   v_role := coalesce((new.raw_user_meta_data ->> 'role')::user_role, 'cliente');
+  v_tipo := coalesce(nullif(trim(new.raw_user_meta_data ->> 'tipo_negocio'), ''), 'Pizzaria');
+  v_endereco := coalesce(nullif(trim(new.raw_user_meta_data ->> 'endereco_empresa'), ''), 'Rua das Oliveiras, 214 — Centro');
+  v_icone := case v_tipo
+    when 'Pizzaria' then '🍕'
+    when 'Hamburgueria' then '🍔'
+    when 'Marmitaria' then '🍛'
+    when 'Lanchonete' then '🥪'
+    when 'Doceria' then '🍰'
+    when 'Restaurante' then '🍽️'
+    else '🍕'
+  end;
 
   if v_role = 'empresa' then
-    -- Se existir estabelecimento de demonstração sem dono (seed), assume-o; caso contrário, cria um novo.
-    select id into v_est_id
-    from establishments
-    where owner_id is null
-    order by created_at asc
-    limit 1;
+    -- Conta de demonstração oficial assume o Forno da Vila do seed; novos cadastros criam sua própria loja.
+    if lower(coalesce(new.email, '')) = 'forno@peddi.app' then
+      select id into v_est_id
+      from establishments
+      where slug = 'forno-da-vila' or owner_id is null
+      order by (slug = 'forno-da-vila') desc, created_at asc
+      limit 1;
+    end if;
 
     if v_est_id is not null then
       update establishments
@@ -197,18 +214,27 @@ begin
     else
       v_slug := 'loja-' || substr(replace(new.id::text, '-', ''), 1, 6);
       v_code := upper(substr(replace(new.id::text, '-', ''), 1, 8));
-      insert into establishments (owner_id, nome, tipo_negocio, endereco, descricao, slug, codigo_conexao, taxa_entrega)
+      insert into establishments (owner_id, nome, tipo_negocio, endereco, descricao, slug, codigo_conexao, icone_marca, taxa_entrega)
       values (
         new.id,
         coalesce(nullif(trim(new.raw_user_meta_data ->> 'nome_empresa'), ''), v_nome),
-        'Pizzaria',
-        'Rua das Oliveiras, 214 — Centro',
+        v_tipo,
+        v_endereco,
         'Cardápio digital e entregas rápidas pelo Peddi.',
         v_slug,
         v_code,
-        600
+        v_icone,
+        500
       )
       returning id into v_est_id;
+    end if;
+  elsif v_role = 'entregador' then
+    v_codigo_empresa := upper(trim(coalesce(new.raw_user_meta_data ->> 'codigo_empresa', '')));
+    if v_codigo_empresa <> '' then
+      select id into v_est_id
+      from establishments
+      where upper(codigo_conexao) = v_codigo_empresa
+      limit 1;
     end if;
   end if;
 

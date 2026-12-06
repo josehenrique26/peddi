@@ -1,7 +1,13 @@
 "use client";
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/lib/supabase";
+import {
+  EMPRESA_FALLBACK,
+  EMPRESA_VAZIA,
+  isSupabaseConfigured,
+  obterEmpresaAtual,
+  supabase,
+} from "@/lib/supabase";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { produtoSchema } from "@/lib/schemas";
@@ -15,21 +21,34 @@ export default function AdminCardapioPage() {
   const queryClient = useQueryClient();
   const [modalAberto, setModalAberto] = useState(false);
 
-  // Busca produtos
+  const { data: empresa = isSupabaseConfigured ? EMPRESA_VAZIA : EMPRESA_FALLBACK } = useQuery({
+    queryKey: ["empresa-atual"],
+    queryFn: obterEmpresaAtual,
+  });
+
+  // Busca produtos da loja logada
   const { data: produtos = [], isLoading } = useQuery({
-    queryKey: ["admin-produtos"],
+    queryKey: ["admin-produtos", empresa.id],
+    enabled: Boolean(empresa.id),
     queryFn: async () => {
-      const { data, error } = await supabase.from("products").select("*, categories(nome)");
+      const { data, error } = await supabase
+        .from("products")
+        .select("*, categories(nome)")
+        .eq("establishment_id", empresa.id);
       if (error) throw error;
       return data || [];
     },
   });
 
-  // Busca categorias
+  // Busca categorias da loja logada
   const { data: categorias = [] } = useQuery({
-    queryKey: ["categorias"],
+    queryKey: ["categorias", empresa.id],
+    enabled: Boolean(empresa.id),
     queryFn: async () => {
-      const { data, error } = await supabase.from("categories").select("*");
+      const { data, error } = await supabase
+        .from("categories")
+        .select("*")
+        .eq("establishment_id", empresa.id);
       if (error) throw error;
       return data || [];
     },
@@ -49,6 +68,7 @@ export default function AdminCardapioPage() {
     mutationFn: async (dados: ProdutoFormData) => {
       const precoEmCentavos = Math.round(dados.preco * 100);
       const { error } = await supabase.from("products").insert({
+        establishment_id: empresa.id,
         nome: dados.nome,
         descricao: dados.descricao,
         preco: precoEmCentavos,

@@ -49,9 +49,25 @@ export const EMPRESA_FALLBACK: EstablishmentRecord = {
   codigo_conexao: "VILA482",
 };
 
+export const EMPRESA_VAZIA: EstablishmentRecord = {
+  id: "",
+  owner_id: null,
+  nome: "",
+  tipo_negocio: "",
+  endereco: "",
+  descricao: "",
+  slug: "",
+  logo_url: null,
+  cor_marca: "#FF6A1A",
+  icone_marca: "🏪",
+  taxa_entrega: 0,
+  ativo: true,
+  codigo_conexao: "",
+};
+
 /**
  * Busca o estabelecimento vinculado ao usuário logado (owner_id ou profiles.establishment_id).
- * Se não houver vínculo direto (ex.: banco recém-populado com seed.sql), retorna o primeiro estabelecimento cadastrado.
+ * Para usuário autenticado sem vínculo, retorna EMPRESA_VAZIA (evita vazar dados do Forno da Vila).
  */
 export async function obterEmpresaAtual(): Promise<EstablishmentRecord> {
   if (!isSupabaseConfigured) return EMPRESA_FALLBACK;
@@ -84,6 +100,8 @@ export async function obterEmpresaAtual(): Promise<EstablishmentRecord> {
           .maybeSingle();
         if (vinculada) return normalizarEmpresa(vinculada);
       }
+
+      return { ...EMPRESA_VAZIA, owner_id: user.id };
     }
 
     const { data: primeira } = await supabase
@@ -105,16 +123,16 @@ function normalizarEmpresa(raw: any): EstablishmentRecord {
   return {
     id: raw.id,
     owner_id: raw.owner_id ?? null,
-    nome: raw.nome || "Forno da Vila",
-    tipo_negocio: raw.tipo_negocio || "Pizzaria",
-    endereco: raw.endereco || "Rua das Oliveiras, 214 — Centro",
+    nome: raw.nome || "",
+    tipo_negocio: raw.tipo_negocio || "",
+    endereco: raw.endereco || "",
     descricao: raw.descricao || "",
-    slug: raw.slug || "forno-da-vila",
+    slug: raw.slug || "",
     logo_url: raw.logo_url ?? null,
     cor_marca: raw.cor_marca || "#FF6A1A",
-    icone_marca: raw.icone_marca || "🍕",
-    taxa_entrega: typeof raw.taxa_entrega === "number" ? raw.taxa_entrega : 600,
+    icone_marca: raw.icone_marca || "🏪",
+    taxa_entrega: typeof raw.taxa_entrega === "number" ? raw.taxa_entrega : 0,
     ativo: typeof raw.ativo === "boolean" ? raw.ativo : true,
-    codigo_conexao: raw.codigo_conexao || "VILA482",
+    codigo_conexao: raw.codigo_conexao || "",
   };
 }

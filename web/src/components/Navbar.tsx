@@ -3,28 +3,25 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { HOME_DO_PERFIL, NOME_DO_PERFIL, normalizarPerfil, type Perfil } from "@/lib/auth";
 import { contarItens } from "@/lib/carrinho";
 import { useCarrinho } from "@/stores/cart-store";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { Icon } from "./Icon";
+import { useToast } from "./ToastProvider";
 
 interface UsuarioAtivo {
   id: string;
   email?: string;
   nome: string;
-  role: "cliente" | "empresa" | "entregador";
+  role: Perfil;
 }
 
-const ROTULO_PERFIL: Record<string, string> = {
-  cliente: "Cliente",
-  empresa: "Estabelecimento",
-  entregador: "Entregador",
-};
-
-// Barra superior unificada (estilo .demo do Vanilla) com troca rápida de áreas, carrinho e autenticação Supabase
+// Barra superior unificada com navegação rápida, estado da sessão Supabase e logout
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
+  const { avisar } = useToast();
   const totalItens = useCarrinho((state) => contarItens(state.itens));
   const [usuario, setUsuario] = useState<UsuarioAtivo | null>(null);
 
@@ -50,8 +47,12 @@ export function Navbar() {
       setUsuario({
         id: user.id,
         email: user.email,
-        nome: profile?.nome || user.user_metadata?.nome || user.email?.split("@")[0] || "Usuário",
-        role: (profile?.role || user.user_metadata?.role || "cliente") as UsuarioAtivo["role"],
+        nome:
+          profile?.nome ||
+          user.user_metadata?.nome ||
+          user.email?.split("@")[0] ||
+          "Usuário",
+        role: normalizarPerfil(profile?.role ?? user.user_metadata?.role),
       });
     }
 
@@ -66,21 +67,24 @@ export function Navbar() {
     return () => {
       subscription.unsubscribe();
     };
-  }, []);
+  }, [pathname]);
+
+  // Na Home (/), Login e Cadastro, usa o cabeçalho próprio / tela cheia idênticos ao protótipo
+  if (
+    pathname === "/" ||
+    pathname === "/login" ||
+    pathname === "/cadastro"
+  ) {
+    return null;
+  }
 
   async function handleLogout() {
     await supabase.auth.signOut();
     setUsuario(null);
-    router.push("/login");
+    avisar("Você saiu da conta.", "info");
+    router.push("/");
     router.refresh();
   }
-
-  const isAreaCliente =
-    pathname.startsWith("/cardapio") ||
-    pathname.startsWith("/carrinho") ||
-    pathname.startsWith("/pedidos");
-  const isAreaEmpresa = pathname.startsWith("/admin");
-  const isAreaEntregador = pathname.startsWith("/entregador");
 
   return (
     <header
@@ -100,41 +104,76 @@ export function Navbar() {
           <span>Peddi</span>
         </Link>
 
-        <span className="tag">Visão:</span>
-        <nav className="seg" aria-label="Áreas do sistema">
-          <Link href="/cardapio">
-            <button type="button" aria-pressed={isAreaCliente}>
-              <Icon name="bag" size={15} /> Cliente
-            </button>
-          </Link>
-          <Link href="/admin/dashboard">
-            <button type="button" aria-pressed={isAreaEmpresa}>
-              <Icon name="store" size={15} /> Empresa
-            </button>
-          </Link>
-          <Link href="/entregador/disponiveis">
-            <button type="button" aria-pressed={isAreaEntregador}>
-              <Icon name="bike" size={15} /> Entregador
-            </button>
-          </Link>
-        </nav>
-
-        <Link href="/pedidos" className="dbtn">
-          <Icon name="receipt" size={15} /> Meus Pedidos
-        </Link>
-
-        <Link href="/carrinho" className="dbtn">
-          <Icon name="cart" size={15} /> Carrinho ({totalItens})
-        </Link>
-
         <span className="grow" />
 
         {usuario ? (
           <div className="row" style={{ gap: 8 }}>
+            {usuario.role === "cliente" && (
+              <Link href="/carrinho" className="dbtn">
+                <Icon name="cart" size={15} /> Carrinho ({totalItens})
+              </Link>
+            )}
+            {usuario.role === "entregador" ? (
+              <>
+                <Link
+                  href="/entregador/disponiveis"
+                  className="dbtn"
+                  aria-current={
+                    pathname.startsWith("/entregador/disponiveis")
+                      ? "page"
+                      : undefined
+                  }
+                >
+                  <Icon name="bag" size={15} />
+                  <span>Disponíveis</span>
+                </Link>
+                <Link
+                  href="/entregador/viagem"
+                  className="dbtn"
+                  aria-current={
+                    pathname.startsWith("/entregador/viagem")
+                      ? "page"
+                      : undefined
+                  }
+                >
+                  <Icon name="route" size={15} />
+                  <span>Viagens</span>
+                </Link>
+                <Link
+                  href="/entregador/historico"
+                  className="dbtn"
+                  aria-current={
+                    pathname.startsWith("/entregador/historico")
+                      ? "page"
+                      : undefined
+                  }
+                >
+                  <Icon name="clock" size={15} />
+                  <span>Histórico</span>
+                </Link>
+              </>
+            ) : (
+              <Link
+                href={
+                  usuario.role === "cliente"
+                    ? "/pedidos"
+                    : HOME_DO_PERFIL[usuario.role]
+                }
+                className="dbtn"
+              >
+                <Icon
+                  name={usuario.role === "cliente" ? "receipt" : "grid"}
+                  size={15}
+                />
+                <span>
+                  {usuario.role === "cliente" ? "Meus pedidos" : "Meu painel"}
+                </span>
+              </Link>
+            )}
             <span className="badge b-orange">
               <Icon name="user" size={13} />
               <span>
-                {usuario.nome} · {ROTULO_PERFIL[usuario.role] || usuario.role}
+                {usuario.nome} · {NOME_DO_PERFIL[usuario.role]}
               </span>
             </span>
             <button
@@ -148,6 +187,12 @@ export function Navbar() {
           </div>
         ) : (
           <div className="row" style={{ gap: 8 }}>
+            <Link href="/pedidos" className="dbtn">
+              <Icon name="receipt" size={15} /> Meus Pedidos
+            </Link>
+            <Link href="/carrinho" className="dbtn">
+              <Icon name="cart" size={15} /> Carrinho ({totalItens})
+            </Link>
             <Link href="/login" className="dbtn">
               <Icon name="key" size={15} /> Entrar
             </Link>
