@@ -144,6 +144,7 @@ sequenceDiagram
 - **Documentação do Projeto:** [Ver pasta de documentação](docs/)
   - [Modelo de dados](docs/data-model.md)
   - [Regras da viagem e do código de entrega](docs/delivery-flow.md)
+  - [Implementação e testes dos RF-EMP-12, 13 e 15](docs/rf-emp-12-13-15.md)
 
 ---
 
