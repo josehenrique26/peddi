@@ -12,6 +12,29 @@ import { Icon } from "@/components/Icon";
 
 type LoginFormData = z.infer<typeof loginSchema>;
 
+type PerfilUsuario = "cliente" | "empresa" | "entregador";
+
+function destinoPorPerfil(role: PerfilUsuario) {
+  if (role === "empresa") return "/admin/dashboard";
+  if (role === "entregador") return "/entregador/disponiveis";
+  return "/cardapio";
+}
+
+function redirectPermitido(role: PerfilUsuario, redirectTo: string | null) {
+  if (!redirectTo || !redirectTo.startsWith("/")) return null;
+
+  const permitido =
+    role === "empresa"
+      ? redirectTo.startsWith("/admin")
+      : role === "entregador"
+      ? redirectTo.startsWith("/entregador")
+      : redirectTo.startsWith("/cardapio") ||
+        redirectTo.startsWith("/pedidos") ||
+        redirectTo.startsWith("/carrinho");
+
+  return permitido ? redirectTo : null;
+}
+
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -50,14 +73,11 @@ function LoginForm() {
         if (profile?.role) role = profile.role;
       }
 
-      const destinoPadrao =
-        role === "empresa"
-          ? "/admin/dashboard"
-          : role === "entregador"
-          ? "/entregador/disponiveis"
-          : "/cardapio";
+      const perfil = role as PerfilUsuario;
+      const destino =
+        redirectPermitido(perfil, redirectTo) || destinoPorPerfil(perfil);
 
-      router.push(redirectTo || destinoPadrao);
+      router.push(destino);
       router.refresh();
     } catch (err: any) {
       const msg =

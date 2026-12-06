@@ -204,6 +204,11 @@ export default function AdminEntregadoresPage() {
                     <div className="small muted">
                       {formatarTelefone(entregador.telefone)}
                     </div>
+                    <span
+                      className={`badge ${entregador.profile_id ? "b-green" : "b-orange"}`}
+                    >
+                      {entregador.profile_id ? "Conta vinculada" : "Aguardando vínculo"}
+                    </span>
                   </div>
                   <div className="row" style={{ alignItems: "center" }}>
                     <span className={`badge ${entregador.ativo ? "b-green" : "b-red"}`}>
@@ -257,7 +262,8 @@ export default function AdminEntregadoresPage() {
                 </div>
               </div>
               <p className="hint">
-                Compartilhe este código com o entregador para confirmar o vínculo com a empresa.
+                Compartilhe este código com o entregador. Para vincular a conta, ele deve
+                informar este código e o mesmo telefone usado no pré-cadastro.
               </p>
             </>
           ) : (

@@ -21,24 +21,23 @@ function mensagemErroBanco(error: { code?: string; message?: string } | null): s
   return "Não foi possível concluir a operação. Tente novamente.";
 }
 
+function temId(value: unknown): value is { id: string } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    typeof value.id === "string"
+  );
+}
+
 async function obterEstabelecimentoDoDono(): Promise<string> {
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    throw new Error("Sessão expirada. Entre novamente.");
-  }
-
   const { data: estabelecimento, error } = await supabase
-    .from("establishments")
-    .select("id")
-    .eq("owner_id", user.id)
+    .rpc("obter_estabelecimento_do_dono")
     .maybeSingle();
 
   if (error) throw error;
-  if (!estabelecimento) {
-    throw new Error("Estabelecimento não encontrado ou sem permissão.");
+  if (!temId(estabelecimento)) {
+    throw new Error("Estabelecimento não encontrado para esta conta.");
   }
 
   return estabelecimento.id;
@@ -74,6 +73,22 @@ export async function cadastrarEntregador(
 
   if (error) throw new Error(mensagemErroBanco(error));
   return data as EntregadorRecord;
+}
+
+export async function vincularEntregador(
+  telefone: string,
+  codigoConexao: string,
+): Promise<void> {
+  if (!isSupabaseConfigured) {
+    throw new Error("Configure o Supabase para vincular a conta do entregador.");
+  }
+
+  const { error } = await supabase.rpc("vincular_entregador", {
+    p_telefone: apenasDigitos(telefone),
+    p_codigo_conexao: codigoConexao.trim().toUpperCase(),
+  });
+
+  if (error) throw new Error(mensagemErroBanco(error));
 }
 
 export async function definirEntregadorAtivo(
