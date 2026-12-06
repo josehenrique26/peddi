@@ -20,7 +20,7 @@ export const NOME_DO_PERFIL: Record<Perfil, string> = {
 export function perfilDaRota(pathname: string): Perfil | null {
   if (pathname.startsWith("/admin")) return "empresa";
   if (pathname.startsWith("/entregador")) return "entregador";
-  if (pathname.startsWith("/pedidos")) return "cliente";
+  if (pathname.startsWith("/pedidos") || pathname.startsWith("/checkout")) return "cliente";
   return null;
 }
 

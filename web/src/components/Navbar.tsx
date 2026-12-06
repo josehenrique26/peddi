@@ -89,6 +89,7 @@ export function Navbar() {
   const isAreaCliente =
     pathname.startsWith("/cardapio") ||
     pathname.startsWith("/carrinho") ||
+    pathname.startsWith("/checkout") ||
     pathname.startsWith("/pedidos");
   const isAreaEmpresa = pathname.startsWith("/admin");
   const isAreaEntregador = pathname.startsWith("/entregador");
