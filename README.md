@@ -8,10 +8,12 @@
 ![CSS3](https://img.shields.io/badge/CSS3-1572B6?logo=css3&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?logo=tailwindcss&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![React](https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB)
 ![Next.js](https://img.shields.io/badge/Next.js-000000?logo=nextdotjs&logoColor=white)
 ![Supabase](https://img.shields.io/badge/Supabase-3ECF8E?logo=supabase&logoColor=white)
 ![Disciplina](https://img.shields.io/badge/IFPB-Programação_para_Web_2-2E7D32)
-![Etapa](https://img.shields.io/badge/etapa-Projeto_1.1_(em_andamento)-orange)
+![Etapa](https://img.shields.io/badge/etapa-Projeto_1.2_(Next.js_+_Supabase)-00838F)
 
 ![Prévia do Peddi](preview.png)
 
@@ -144,6 +146,7 @@ sequenceDiagram
 - **Documentação do Projeto:** [Ver pasta de documentação](docs/)
   - [Modelo de dados](docs/data-model.md)
   - [Regras da viagem e do código de entrega](docs/delivery-flow.md)
+  - [Backlog planejado da Entrega 1.2](docs/issues-entrega-1.2.md)
   - [Implementação e testes dos RF-EMP-12, 13 e 15](docs/rf-emp-12-13-15.md)
 
 ---
@@ -191,34 +194,34 @@ O backlog completo (requisitos funcionais e não funcionais, com critérios de a
 - [x] Página `index.html` com links para todas as telas
 - [x] Telas responsivas (celular e computador)
 - [x] Badges de status padronizados em todas as telas
-- [ ] Identidade visual do Peddi (nome, logo e paleta) aplicada a todas as telas
-- [ ] Vocabulário neutro nas telas (produto, categoria e estabelecimento)
+- [x] Identidade visual do Peddi (nome, logo e paleta) aplicada a todas as telas
+- [x] Vocabulário neutro nas telas (produto, categoria e estabelecimento)
 
 ### Projeto 1.1 (Front-end Vanilla)
 
-- [ ] Perfil simulado por seletor (sem login real)
-- [ ] Configuração do estabelecimento: nome, tipo de negócio, logo, horário e taxa de entrega
-- [ ] Listagem do cardápio com filtro por categoria e busca (`filter`)
-- [ ] Carrinho com observação por item e total calculado (`map` e `reduce`)
-- [ ] Checkout com endereço (CEP via ViaCEP) e forma de pagamento
-- [ ] CRUD de produtos e categorias pelo estabelecimento (LocalStorage ou `json-server`)
-- [ ] Criação de pedidos, acompanhamento e alteração de status ao longo do fluxo
-- [ ] Seleção de até 3 pedidos por viagem, com reserva sem duplicidade
-- [ ] Código de entrega de 4 dígitos, confirmação, limite de tentativas e registro de falha na entrega
-- [ ] Painel do estabelecimento com faturamento, ticket médio e ranking (`reduce`)
-- [ ] Organização modular com ESM e uso do Vite (template vanilla)
+- [x] Perfil simulado por seletor (sem login real)
+- [x] Configuração do estabelecimento: nome, tipo de negócio, logo, horário e taxa de entrega
+- [x] Listagem do cardápio com filtro por categoria e busca (`filter`)
+- [x] Carrinho com observação por item e total calculado (`map` e `reduce`)
+- [x] Checkout com endereço (CEP via ViaCEP) e forma de pagamento
+- [x] CRUD de produtos e categorias pelo estabelecimento (LocalStorage)
+- [x] Criação de pedidos, acompanhamento e alteração de status ao longo do fluxo
+- [x] Seleção de até 3 pedidos por viagem, com reserva sem duplicidade
+- [x] Código de entrega de 4 dígitos, confirmação, limite de tentativas e registro de falha na entrega
+- [x] Painel do estabelecimento com faturamento, ticket médio e série histórica (`reduce`)
+- [x] Organização modular com ESM e uso do Vite (template vanilla)
 
 ### Projeto 1.2 (Next.js, React e Supabase)
 
-- [ ] Autenticação (cadastro, login e logout) com Supabase Auth
-- [ ] Proteção de rotas por perfil (cliente, estabelecimento e entregador)
-- [ ] Persistência no PostgreSQL (Supabase), com modelo preparado para vários estabelecimentos
-- [ ] Políticas de Row Level Security por perfil
-- [ ] Funções no banco: reservar pedidos, iniciar viagem e confirmar entrega
-- [ ] Formulários validados com React Hook Form e Zod (cadastro, endereço, CEP, telefone e produto)
-- [ ] Estado com Zustand (carrinho) e TanStack Query (dados do servidor)
-- [ ] Atualização de status dos pedidos (polling ou Supabase Realtime)
-- [ ] Upload de imagens dos produtos e da logo (Supabase Storage)
+- [x] Autenticação (cadastro, login e logout) com Supabase Auth e sincronização em `profiles`
+- [x] Proteção de rotas e redirecionamento por perfil (`middleware.ts` + `AuthGate`)
+- [x] Persistência no PostgreSQL (Supabase), com isolamento multi-estabelecimento (`establishments`)
+- [x] Políticas de Row Level Security (RLS) por perfil e por loja
+- [x] Funções SQL (RPC) no banco: vínculo de entregador, reserva de pedidos, início de viagem e confirmação de entrega
+- [x] Formulários validados com React Hook Form, Zod e RegExp (cadastro, login, endereço/CEP via ViaCEP, telefone, produto, entregador e configurações)
+- [x] Gerência de estado com Zustand (`persist` no carrinho), Context API (`ToastProvider`) e TanStack Query (cache e mutações)
+- [x] Atualização automática de status dos pedidos (polling com TanStack Query e Supabase Realtime)
+- [x] Upload de imagens dos produtos e da logomarca no Supabase Storage (`products` e `logos`)
 
 ### Fora do escopo inicial (possíveis evoluções)
 
@@ -263,12 +266,14 @@ O backlog completo (requisitos funcionais e não funcionais, com critérios de a
 
 | Tabela | Principais campos |
 | ------ | ----------------- |
-| `establishments` | id, nome, tipo_negocio, logo_url, horario, taxa_entrega |
-| `profiles` | id, nome, telefone, papel (`cliente`, `empresa`, `entregador`) |
+| `establishments` | id, owner_id, nome, tipo_negocio, slug, logo_url, cor_marca, icone_marca, taxa_entrega, ativo, codigo_conexao |
+| `profiles` | id, nome, telefone, role (`cliente`, `empresa`, `entregador`), establishment_id, ativo |
 | `categories` | id, establishment_id, nome |
-| `products` | id, establishment_id, nome, descricao, preco, imagem_url, category_id, disponivel |
-| `orders` | id, establishment_id, cliente_id, delivery_id, status, total, endereco, bairro, forma_pagamento, codigo_entrega, tentativas, criado_em |
-| `order_items` | id, order_id, product_id, quantidade, preco_unitario, observacao |
+| `products` | id, establishment_id, category_id, nome, descricao, preco (centavos), imagem_url, icone_emoji, disponivel |
+| `couriers` | id, establishment_id, profile_id, nome, telefone, ativo |
+| `orders` | id, codigo_curto, establishment_id, client_id, delivery_id, status, subtotal, taxa_entrega, total, endereco, bairro, cidade, complemento, forma_pagamento, codigo_entrega, tentativas, motivo_falha, created_at |
+| `order_items` | id, order_id, product_id, nome_produto, quantidade, preco_unitario, observacao |
+| `order_history` | id, order_id, de_status, para_status, autor_rotulo, nota, alterado_por, alterado_em |
 | `deliveries` | id, entregador_id, status (`em_andamento`, `finalizada`), iniciada_em, finalizada_em |
 
 <details>
@@ -319,11 +324,11 @@ erDiagram
 
 | Critério | Onde aparece no Peddi |
 | -------- | --------------------- |
-| Arquitetura | Next.js (App Router) e TypeScript, com `app/`, `components/`, `hooks/`, `services/`, `schemas/` e `stores/` |
-| Supabase | Login, cadastro, logout, proteção de rotas por perfil e CRUD no PostgreSQL |
-| Componentes e UI | Componentes reutilizáveis com Tailwind CSS e shadcn/ui, layout responsivo |
-| Formulários | React Hook Form + Zod + RegExp (CEP e telefone), com mensagens de erro |
-| Estado | `useState`, Zustand (carrinho e sessão) e TanStack Query (dados do servidor) |
+| Arquitetura | Next.js 14 (App Router) e TypeScript em `web/src/`, separado em `app/`, `components/`, `hooks/`, `services/`, `schemas/`, `stores/`, `lib/` e `middleware.ts` |
+| Supabase | Auth (`login`, `cadastro`, `logout`), proteção por perfil (`middleware.ts` + RLS), CRUD em PostgreSQL, Storage (`products` e `logos`) e funções RPC transacionais |
+| Componentes e UI | Componentes reutilizáveis (`CardProduto`, `ProductImage`, `QtyStepper`, `TotalsBox`, `OrderTracker`, `StatusEntregaBanner`, `BadgeStatus`, `ConfirmDialog`, `ImageUpload`) com Tailwind CSS e Design System responsivo |
+| Formulários | React Hook Form + Zod + RegExp (CEP, telefone, slug e código de conexão), consulta automática ViaCEP e mensagens de erro acessíveis por campo |
+| Estado | `useState`, Context API (`ToastProvider` e `AdminShellContext`), Zustand com `persist` (`cart-store.ts`) e TanStack Query + Supabase Realtime |
 
 </details>
 
@@ -353,7 +358,18 @@ peddi/
 │   ├── company/        dashboard, admin-menu, admin-orders
 │   └── courier/        available, trip
 ├── vanilla/            PROJETO 1.1 (Vite + JavaScript puro)
-└── web/                PROJETO 1.2 (Next.js + Supabase)
+└── web/                PROJETO 1.2 (Next.js + TypeScript + Supabase)
+    ├── .env.example    modelo de variáveis de ambiente do Supabase
+    ├── supabase/       migrations PostgreSQL/RLS/RPC/Storage (0001..0010) e seed.sql
+    └── src/
+        ├── app/        rotas App Router (/cardapio, /carrinho, /checkout, /pedidos, /admin, /entregador, /login, /cadastro)
+        ├── components/ componentes visuais reutilizáveis e provedores
+        ├── hooks/      hooks customizados com TanStack Query e Realtime
+        ├── lib/        cliente Supabase SSR, formatação e regras puras
+        ├── schemas/    schemas de validação com Zod e RegExp
+        ├── services/   camada de integração com Supabase, Storage e ViaCEP
+        ├── stores/     estado global do carrinho com Zustand (persist)
+        └── middleware.ts proteção de rotas e redirecionamento por perfil
 ```
 
 </details>
@@ -362,18 +378,45 @@ peddi/
 
 ## Como executar
 
-> Esta seção será atualizada a cada etapa, com instruções de instalação, configuração (`.env.example`) e execução.
+### 1. Clonar o repositório
 
 ```bash
 git clone https://github.com/josehenrique26/peddi.git
 cd peddi
 ```
 
-**Etapa inicial (telas estáticas):** abra o `index.html` no navegador ou acesse a versão publicada no [GitHub Pages](https://josehenrique26.github.io/peddi/).
+### 2. Etapa Inicial — Telas estáticas (`screens/`)
 
-**Projeto 1.1 (`vanilla/`):** instruções de instalação e execução serão adicionadas ao concluir a etapa.
+Abra o arquivo `index.html` da raiz no navegador ou acesse a versão publicada no [GitHub Pages](https://josehenrique26.github.io/peddi/).
 
-**Projeto 1.2 (`web/`):** instruções de instalação, variáveis de ambiente (`.env.example`) e execução serão adicionadas ao concluir a etapa.
+### 3. Projeto 1.1 — Front-end Vanilla (`vanilla/`)
+
+```bash
+cd vanilla
+npm install
+npm run dev
+```
+
+Acesse o endereço exibido pelo Vite no terminal (por padrão `http://localhost:5173`). Para rodar os testes unitários: `npm test`.
+
+### 4. Projeto 1.2 — Next.js + Supabase (`web/`)
+
+1. **Banco de dados no Supabase:** crie um projeto no [Supabase](https://supabase.com/) e, no **SQL Editor**, execute em ordem os arquivos de `web/supabase/migrations/` (`0001_schema.sql` até `0010_courier_history_rls.sql`) e, opcionalmente, `web/supabase/seed.sql` para dados iniciais de demonstração.
+2. **Variáveis de ambiente:** dentro de `web/`, copie o arquivo `.env.example` para `.env.local` e preencha com a URL e a chave pública (`anon` / *publishable*) do seu projeto Supabase:
+   ```bash
+   cd web
+   cp .env.example .env.local
+   ```
+   ```env
+   NEXT_PUBLIC_SUPABASE_URL=https://seu-projeto.supabase.co
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=sua-chave-anon-publica
+   ```
+3. **Instalação e execução:**
+   ```bash
+   npm install
+   npm run dev
+   ```
+   Abra `http://localhost:3000` no navegador. Para gerar e validar o build de produção: `npm run build`.
 
 ---
 
