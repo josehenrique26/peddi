@@ -8,7 +8,7 @@ import {
 import type { CategoriaRecord, ProdutoRecord } from "@/lib/cardapio";
 
 const FORNO_ID = EMPRESA_FALLBACK.id;
-const COLUNAS_ESTABELECIMENTO_PUBLICO =
+export const COLUNAS_ESTABELECIMENTO_PUBLICO =
   "id, nome, tipo_negocio, endereco, descricao, slug, logo_url, cor_marca, icone_marca, taxa_entrega, ativo, created_at";
 const BURGER_ID = "11111111-1111-4111-8111-111111111102";
 const LIA_ID = "11111111-1111-4111-8111-111111111103";
@@ -271,8 +271,83 @@ function normalizarEstabelecimento(raw: Record<string, unknown>): EstablishmentR
     icone_marca: String(raw.icone_marca || "🍕"),
     taxa_entrega: typeof raw.taxa_entrega === "number" ? raw.taxa_entrega : 600,
     ativo: typeof raw.ativo === "boolean" ? raw.ativo : true,
-    codigo_conexao: String(raw.codigo_conexao || "VILA482"),
+    codigo_conexao: String(raw.codigo_conexao || ""),
   };
+}
+
+export async function listarLojasPublicas(): Promise<EstablishmentRecord[]> {
+  if (!isSupabaseConfigured) return LOJAS_FALLBACK_CARDAPIO;
+
+  const { data, error } = await supabase
+    .from("establishments")
+    .select(COLUNAS_ESTABELECIMENTO_PUBLICO)
+    .order("created_at", { ascending: true });
+
+  if (error) throw error;
+  return (data ?? []).map((loja) =>
+    normalizarEstabelecimento(loja as Record<string, unknown>),
+  );
+}
+
+export interface LojaResolvidaPorCodigo {
+  nome: string;
+  slug: string;
+  ativo: boolean;
+}
+
+function isLojaResolvidaPorCodigo(value: unknown): value is LojaResolvidaPorCodigo {
+  if (typeof value !== "object" || value === null) return false;
+  return (
+    "nome" in value &&
+    typeof value.nome === "string" &&
+    "slug" in value &&
+    typeof value.slug === "string" &&
+    "ativo" in value &&
+    typeof value.ativo === "boolean"
+  );
+}
+
+/** Resolve um código sem expor codigo_conexao nas consultas públicas da tabela. */
+export async function resolverLojaPorCodigo(
+  codigo: string,
+): Promise<LojaResolvidaPorCodigo | null> {
+  const codigoNormalizado = codigo.trim().toUpperCase();
+  if (!/^[A-Z0-9]{4,10}$/.test(codigoNormalizado)) return null;
+
+  if (!isSupabaseConfigured) {
+    const lojaDemo = LOJAS_FALLBACK_CARDAPIO.find(
+      (loja) => loja.codigo_conexao.toUpperCase() === codigoNormalizado,
+    );
+    return lojaDemo
+      ? { nome: lojaDemo.nome, slug: lojaDemo.slug, ativo: lojaDemo.ativo }
+      : null;
+  }
+
+  const { data, error } = await supabase.rpc(
+    "resolver_estabelecimento_por_codigo",
+    { p_codigo: codigoNormalizado },
+  );
+  if (error) {
+    if (error.code === "PGRST202" || error.code === "42883") {
+      throw new Error(
+        "A consulta por código ainda não está habilitada no banco. Execute a migration 0011.",
+      );
+    }
+    throw new Error(
+      error.message || "Não foi possível consultar a loja pelo código.",
+    );
+  }
+  if (!Array.isArray(data)) {
+    throw new Error("O Supabase retornou uma resposta inválida para o código.");
+  }
+
+  const estabelecimento: unknown = data[0];
+  if (estabelecimento === undefined) return null;
+  if (!isLojaResolvidaPorCodigo(estabelecimento)) {
+    throw new Error("O Supabase retornou dados inválidos para o estabelecimento.");
+  }
+
+  return estabelecimento;
 }
 
 /** Busca o estabelecimento pelo slug informado (ex.: ?loja=forno-da-vila) ou a loja principal ativa. */

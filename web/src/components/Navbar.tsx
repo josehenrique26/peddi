@@ -114,21 +114,27 @@ export function Navbar() {
 
         <span className="tag">Visão:</span>
         <nav className="seg" aria-label="Áreas do sistema">
-          <Link href="/cardapio">
-            <button type="button" aria-pressed={isAreaCliente}>
-              <Icon name="bag" size={15} /> Cliente
-            </button>
-          </Link>
-          <Link href="/admin/dashboard">
-            <button type="button" aria-pressed={isAreaEmpresa}>
-              <Icon name="store" size={15} /> Empresa
-            </button>
-          </Link>
-          <Link href="/entregador/disponiveis">
-            <button type="button" aria-pressed={isAreaEntregador}>
-              <Icon name="bike" size={15} /> Entregador
-            </button>
-          </Link>
+          <button
+            type="button"
+            aria-pressed={isAreaCliente}
+            onClick={() => router.push("/area-cliente")}
+          >
+            <Icon name="bag" size={15} /> Cliente
+          </button>
+          <button
+            type="button"
+            aria-pressed={isAreaEmpresa}
+            onClick={() => router.push("/admin/dashboard")}
+          >
+            <Icon name="store" size={15} /> Empresa
+          </button>
+          <button
+            type="button"
+            aria-pressed={isAreaEntregador}
+            onClick={() => router.push("/entregador/disponiveis")}
+          >
+            <Icon name="bike" size={15} /> Entregador
+          </button>
         </nav>
 
         <Link href="/pedidos" className="dbtn">

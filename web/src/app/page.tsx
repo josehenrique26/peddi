@@ -23,7 +23,11 @@ import {
   isSupabaseConfigured,
   supabase,
 } from "@/lib/supabase";
-import { PRODUTOS_FALLBACK } from "@/services/cardapio";
+import {
+  COLUNAS_ESTABELECIMENTO_PUBLICO,
+  PRODUTOS_FALLBACK,
+  resolverLojaPorCodigo,
+} from "@/services/cardapio";
 import { useCarrinho } from "@/stores/cart-store";
 
 const BURGER_ID = "11111111-1111-4111-8111-111111111102";
@@ -225,6 +229,7 @@ export default function HomePage() {
   const [categoriaAtiva, setCategoriaAtiva] = useState("todas");
   const [codigoOuLink, setCodigoOuLink] = useState("");
   const [erroAcessoLoja, setErroAcessoLoja] = useState("");
+  const [resolvendoLoja, setResolvendoLoja] = useState(false);
   const [usuario, setUsuario] = useState<SessaoHome | null>(null);
 
   // Sincroniza o usuário logado para o cabeçalho .nav e o banner de pedido ativo (.oban)
@@ -271,29 +276,38 @@ export default function HomePage() {
     };
   }, []);
 
-  // 1) Carrega estabelecimentos do Supabase (com fallback rico do protótipo)
-  const { data: lojas = LOJAS_FALLBACK } = useQuery({
+  // 1) Carrega estabelecimentos usando apenas colunas públicas.
+  const {
+    data: lojas = [],
+    error: erroLojas,
+    isLoading: carregandoLojas,
+    refetch: recarregarLojas,
+  } = useQuery({
     queryKey: ["home-lojas"],
     queryFn: async () => {
       if (!isSupabaseConfigured) return LOJAS_FALLBACK;
       const { data, error } = await supabase
         .from("establishments")
-        .select("*")
+        .select(COLUNAS_ESTABELECIMENTO_PUBLICO)
         .order("created_at", { ascending: true });
-      if (error || !data || data.length === 0) return LOJAS_FALLBACK;
+      if (error) throw error;
       return data.map((row) => normalizarLoja(row as Record<string, unknown>));
     },
   });
 
   // 2) Carrega produtos disponíveis para a vitrine "Pratos para pedir agora"
-  const { data: produtos = TODOS_PRODUTOS_FALLBACK } = useQuery({
+  const {
+    data: produtos = [],
+    error: erroProdutos,
+    refetch: recarregarProdutos,
+  } = useQuery({
     queryKey: ["home-pratos"],
     queryFn: async () => {
       if (!isSupabaseConfigured) return TODOS_PRODUTOS_FALLBACK;
       const { data, error } = await supabase
         .from("products")
         .select("*");
-      if (error || !data || data.length === 0) return TODOS_PRODUTOS_FALLBACK;
+      if (error) throw error;
       return data.map((row) =>
         normalizarProduto(row as Record<string, unknown>)
       );
@@ -446,8 +460,8 @@ export default function HomePage() {
     router.refresh();
   }
 
-  // Resolve link (ex.: peddi.app/forno-da-vila) ou código de conexão (ex.: BURG731) igual a resolveCompany()
-  function handleAbrirPorLinkOuCodigo(e: FormEvent) {
+  // Resolve o slug publicamente ou verifica o código sem expor a coluna protegida.
+  async function handleAbrirPorLinkOuCodigo(e: FormEvent) {
     e.preventDefault();
     const bruto = codigoOuLink.trim();
     if (!bruto) {
@@ -463,9 +477,23 @@ export default function HomePage() {
       .split("/")
       .pop();
 
-    const encontrada =
-      lojas.find((c) => c.slug.toLowerCase() === slugExtraido) ||
-      lojas.find((c) => c.codigo_conexao.toLowerCase() === bruto.toLowerCase());
+    setResolvendoLoja(true);
+    let encontrada:
+      | Pick<EstablishmentRecord, "nome" | "slug" | "ativo">
+      | undefined;
+    try {
+      encontrada = lojas.find((loja) => loja.slug.toLowerCase() === slugExtraido);
+      if (!encontrada) encontrada = (await resolverLojaPorCodigo(bruto)) ?? undefined;
+    } catch (error) {
+      setErroAcessoLoja(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível consultar a loja. Tente novamente.",
+      );
+      setResolvendoLoja(false);
+      return;
+    }
+    setResolvendoLoja(false);
 
     if (!encontrada) {
       setErroAcessoLoja(
@@ -718,7 +746,24 @@ export default function HomePage() {
 
         {/* Grade de Lojas em formato de comanda picotada */}
         <h2 style={{ marginTop: 14 }}>Lojas</h2>
-        {lojasFiltradas.length > 0 ? (
+        {carregandoLojas ? (
+          <p className="muted" role="status">Carregando lojas...</p>
+        ) : erroLojas ? (
+          <EmptyState
+            icone="alert"
+            titulo="Não foi possível carregar as lojas"
+            descricao="Verifique a conexão com o Supabase e tente novamente."
+            acao={
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => void recarregarLojas()}
+              >
+                Tentar novamente
+              </button>
+            }
+          />
+        ) : lojasFiltradas.length > 0 ? (
           <div className="rgrid">
             {lojasFiltradas.map((loja) => {
               const meta = metaDaLoja(loja.id);
@@ -765,23 +810,40 @@ export default function HomePage() {
           <div style={{ margin: "12px 0 30px" }}>
             <EmptyState
               icone="search"
-              titulo="Nada encontrado"
-              descricao="Nenhuma loja corresponde à busca ou à categoria."
+              titulo={lojas.length ? "Nada encontrado" : "Nenhuma loja cadastrada"}
+              descricao={
+                lojas.length
+                  ? "Nenhuma loja corresponde à busca ou à categoria."
+                  : "Ainda não há estabelecimentos disponíveis no Peddi."
+              }
               acao={
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={limparFiltros}
-                >
-                  Limpar filtros
-                </button>
+                lojas.length ? (
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={limparFiltros}
+                  >
+                    Limpar filtros
+                  </button>
+                ) : null
               }
             />
           </div>
         )}
 
         {/* Vitrine horizontal de Pratos para pedir agora */}
-        {pratosEmDestaque.length > 0 ? (
+        {erroProdutos ? (
+          <div className="banner bn-danger" role="alert">
+            <span>Não foi possível carregar os pratos em destaque.</span>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => void recarregarProdutos()}
+            >
+              Tentar novamente
+            </button>
+          </div>
+        ) : pratosEmDestaque.length > 0 ? (
           <>
             <h2>Pratos para pedir agora</h2>
             <div className="dscroll">
@@ -873,6 +935,7 @@ export default function HomePage() {
                   aria-invalid={Boolean(erroAcessoLoja)}
                   aria-describedby="e-ref"
                   value={codigoOuLink}
+                  disabled={resolvendoLoja}
                   onChange={(e) => {
                     setCodigoOuLink(e.target.value);
                     if (erroAcessoLoja) setErroAcessoLoja("");
@@ -886,8 +949,9 @@ export default function HomePage() {
                 type="submit"
                 className="btn btn-primary"
                 style={{ alignSelf: "flex-start" }}
+                disabled={resolvendoLoja}
               >
-                Abrir cardápio
+                {resolvendoLoja ? "Buscando..." : "Abrir cardápio"}
               </button>
             </div>
           </form>

@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { BarraCarrinhoFlutuante } from "@/components/BarraCarrinhoFlutuante";
 import { CardProduto } from "@/components/CardProduto";
+import { DiretorioLojas } from "@/components/DiretorioLojas";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
 import { useCardapio } from "@/hooks/useCardapio";
@@ -17,8 +18,13 @@ import { useCarrinho } from "@/stores/cart-store";
 function ConteudoCardapio() {
   const searchParams = useSearchParams();
   const slugParam = searchParams.get("empresa") || searchParams.get("loja");
+  if (!slugParam) return <DiretorioLojas />;
+  return <ConteudoCardapioLoja slugParam={slugParam} />;
+}
 
-  const { loja, categorias, produtos, carregando, erro, recarregar } = useCardapio(slugParam);
+function ConteudoCardapioLoja({ slugParam }: { slugParam: string }) {
+  const { loja, categorias, produtos, carregando, erro, recarregar } =
+    useCardapio(slugParam);
 
   const lojaCarrinhoId = useCarrinho((state) => state.lojaId);
   const temItensCarrinho = useCarrinho((state) => state.itens.length > 0);
@@ -283,7 +289,7 @@ function ConteudoCardapio() {
   );
 }
 
-// Rota: /cardapio — O cliente visualiza o estabelecimento, filtra por categoria e busca produtos
+// /cardapio lista lojas; ?empresa=slug ou ?loja=slug abre o cardápio daquela loja.
 export default function CardapioPage() {
   return (
     <Suspense

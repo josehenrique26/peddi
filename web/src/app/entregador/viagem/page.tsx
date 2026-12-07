@@ -6,6 +6,23 @@ import { useState } from "react";
 import { ModalCodigo } from "@/components/ModalCodigo";
 import { BadgeStatus } from "@/components/BadgeStatus";
 
+interface ResultadoConfirmacaoEntrega {
+  ok: boolean;
+  erro?: string;
+}
+
+function isResultadoConfirmacaoEntrega(
+  value: unknown,
+): value is ResultadoConfirmacaoEntrega {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "ok" in value &&
+    typeof value.ok === "boolean" &&
+    (!("erro" in value) || typeof value.erro === "string")
+  );
+}
+
 // Rota: /entregador/viagem — Exibe as paradas da viagem com endereços completos e confirmação por código
 export default function EntregadorViagemPage() {
   const queryClient = useQueryClient();
@@ -29,26 +46,26 @@ export default function EntregadorViagemPage() {
   async function validarCodigo(codigoDigitado: string) {
     if (!pedidoSelecionadoParaValidar) return;
 
-    // Busca o código correto no banco
-    const { data: pedido, error } = await supabase
-      .from("orders")
-      .select("codigo_entrega")
-      .eq("id", pedidoSelecionadoParaValidar)
-      .single();
+    const { data, error } = await supabase.rpc("confirmar_entrega", {
+      p_order_id: pedidoSelecionadoParaValidar,
+      p_codigo: codigoDigitado,
+    });
 
-    if (error || !pedido) throw new Error("Erro ao consultar pedido.");
-
-    if (pedido.codigo_entrega !== codigoDigitado) {
-      throw new Error("Código inválido! Peça o código correto ao cliente.");
+    if (error) throw error;
+    if (!isResultadoConfirmacaoEntrega(data)) {
+      throw new Error("O servidor retornou uma resposta inválida.");
+    }
+    if (!data.ok) {
+      throw new Error(data.erro || "Não foi possível confirmar a entrega.");
     }
 
-    // Código correto: marca o pedido como entregue
-    await supabase
-      .from("orders")
-      .update({ status: "entregue", codigo_entrega: null })
-      .eq("id", pedidoSelecionadoParaValidar);
-
-    queryClient.invalidateQueries({ queryKey: ["viagem-ativa"] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["viagem-ativa"] }),
+      queryClient.invalidateQueries({ queryKey: ["pedidos-prontos"] }),
+      queryClient.invalidateQueries({
+        queryKey: ["viagem-ativa-entregador"],
+      }),
+    ]);
   }
 
   return (
