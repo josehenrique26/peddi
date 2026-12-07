@@ -4,14 +4,18 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { vincularEntregador } from "@/services/couriers";
 
 interface PerfilEntregador {
+  id: string;
   role: "entregador";
   establishment_id: string | null;
 }
 
-function isPerfilEntregador(value: unknown): value is PerfilEntregador {
+function isPerfilEntregador(
+  value: unknown,
+): value is Omit<PerfilEntregador, "id"> {
   if (typeof value !== "object" || value === null || !("role" in value)) {
     return false;
   }
@@ -22,6 +26,19 @@ function isPerfilEntregador(value: unknown): value is PerfilEntregador {
     (typeof value.establishment_id === "string" ||
       value.establishment_id === null)
   );
+}
+
+function mensagemErro(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "message" in error &&
+    typeof error.message === "string"
+  ) {
+    return error.message;
+  }
+  return "Não foi possível iniciar a viagem. Tente novamente.";
 }
 
 // Rota: /entregador/disponiveis — Lista pedidos prontos (mostra apenas bairro e valor) e permite selecionar até 3
@@ -58,7 +75,7 @@ export default function EntregadorDisponiveisPage() {
         throw new Error("Esta conta não está cadastrada como entregador.");
       }
 
-      return data;
+      return { ...data, id: user.id };
     },
   });
 
@@ -84,6 +101,31 @@ export default function EntregadorDisponiveisPage() {
       return data || [];
     },
     enabled: Boolean(perfil?.establishment_id),
+    refetchInterval: 5000,
+  });
+
+  const {
+    data: viagemAtivaId,
+    isLoading: verificandoViagemAtiva,
+    error: erroViagemAtiva,
+  } = useQuery({
+    queryKey: ["viagem-ativa-entregador", perfil?.id],
+    queryFn: async () => {
+      if (!perfil) throw new Error("Perfil do entregador não carregado.");
+
+      const { data, error } = await supabase
+        .from("deliveries")
+        .select("id")
+        .eq("entregador_id", perfil.id)
+        .eq("status", "em_andamento")
+        .order("iniciada_em", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (error) throw error;
+      return data?.id ?? null;
+    },
+    enabled: Boolean(perfil?.id),
     refetchInterval: 5000,
   });
 
@@ -117,6 +159,12 @@ export default function EntregadorDisponiveisPage() {
       queryClient.invalidateQueries({ queryKey: ["pedidos-prontos"] });
       queryClient.invalidateQueries({ queryKey: ["viagem-ativa"] });
       router.push(`/entregador/viagem?id=${entregaId}`);
+    },
+    onError: () => {
+      queryClient.invalidateQueries({ queryKey: ["pedidos-prontos"] });
+      queryClient.invalidateQueries({
+        queryKey: ["viagem-ativa-entregador", perfil?.id],
+      });
     },
   });
 
@@ -232,18 +280,57 @@ export default function EntregadorDisponiveisPage() {
           <p className="text-sm text-gray-500">Selecione até 3 pedidos para iniciar sua rota</p>
         </div>
 
-        <button
-          onClick={() => iniciarViagemMutation.mutate()}
-          disabled={selecionados.length === 0 || iniciarViagemMutation.isPending}
-          className="px-5 py-2.5 bg-green-600 hover:bg-green-700 text-white font-bold text-sm rounded-xl disabled:opacity-50 transition shadow"
-        >
-          {iniciarViagemMutation.isPending
-            ? "Iniciando rota..."
-            : `Iniciar Viagem (${selecionados.length}/3)`}
-        </button>
+        {viagemAtivaId ? (
+          <Link
+            href={`/entregador/viagem?id=${viagemAtivaId}`}
+            className="rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-bold text-white shadow transition hover:bg-orange-700"
+          >
+            Ver viagem em andamento
+          </Link>
+        ) : (
+          <button
+            onClick={() => iniciarViagemMutation.mutate()}
+            disabled={
+              selecionados.length === 0 ||
+              iniciarViagemMutation.isPending ||
+              verificandoViagemAtiva
+            }
+            className="px-5 py-2.5 bg-green-600 hover:bg-green-700 text-white font-bold text-sm rounded-xl disabled:opacity-50 transition shadow"
+          >
+            {iniciarViagemMutation.isPending
+              ? "Iniciando rota..."
+              : verificandoViagemAtiva
+                ? "Verificando viagem..."
+                : `Iniciar Viagem (${selecionados.length}/3)`}
+          </button>
+        )}
       </div>
 
-      {isLoading ? (
+      {erroViagemAtiva ? (
+        <p className="text-sm text-red-600" role="alert">
+          Não foi possível consultar a viagem atual:{" "}
+          {mensagemErro(erroViagemAtiva)}
+        </p>
+      ) : null}
+
+      {viagemAtivaId ? (
+        <div className="rounded-xl border border-orange-200 bg-orange-50 p-4 text-sm text-orange-900">
+          Você já tem uma viagem em andamento. Abra-a para ver os pedidos e
+          concluir as entregas.
+        </div>
+      ) : null}
+
+      {iniciarViagemMutation.isError ? (
+        <p
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          role="alert"
+        >
+          Não foi possível iniciar a viagem:{" "}
+          {mensagemErro(iniciarViagemMutation.error)}
+        </p>
+      ) : null}
+
+      {viagemAtivaId ? null : isLoading ? (
         <p className="text-gray-500 py-8 text-center">Buscando pedidos disponíveis...</p>
       ) : pedidosProntos.length === 0 ? (
         <div className="bg-white p-8 rounded-2xl border border-gray-200 text-center">

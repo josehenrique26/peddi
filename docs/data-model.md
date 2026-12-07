@@ -7,6 +7,8 @@ O banco de dados do **Peddi** no Supabase PostgreSQL é definido pelas migration
 3. [`0008_catalog_tenant_rls.sql`](../web/supabase/migrations/0008_catalog_tenant_rls.sql) — isolamento do catálogo por estabelecimento, validação de categorias/produtos e proteção das relações entre eles.
 4. [`0009_storage_buckets.sql`](../web/supabase/migrations/0009_storage_buckets.sql) — buckets públicos para fotos e logos, com escrita isolada pelo estabelecimento.
 5. [`0010_courier_history_rls.sql`](../web/supabase/migrations/0010_courier_history_rls.sql) — restringe a leitura de viagens às empresas dos entregadores vinculados.
+6. [`0011_public_store_code_lookup.sql`](../web/supabase/migrations/0011_public_store_code_lookup.sql) — resolve código de conexão para nome, slug e status públicos, sem expor o código em consultas diretas.
+7. [`0012_company_self_order.sql`](../web/supabase/migrations/0012_company_self_order.sql) — permite que empresa insira pedidos somente no próprio estabelecimento; clientes mantêm o fluxo normal e entregadores não podem comprar.
 
 ---
 
