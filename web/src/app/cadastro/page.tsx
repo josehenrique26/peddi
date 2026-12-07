@@ -18,7 +18,7 @@ import {
 } from "@/lib/auth";
 import { formatarTelefone } from "@/lib/format";
 import { cadastroSchema } from "@/lib/schemas";
-import { supabase } from "@/lib/supabase";
+import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 type CadastroFormData = z.infer<typeof cadastroSchema>;
 
@@ -110,6 +110,29 @@ function CadastroForm() {
       setErro("");
 
       const emailNorm = data.email.trim().toLowerCase();
+      const codigoEmpresaNorm = (data.codigoEmpresa || "").trim().toUpperCase();
+
+      if (data.role === "entregador" && isSupabaseConfigured) {
+        const { error: errVinculo } = await supabase.rpc(
+          "validar_cadastro_entregador",
+          {
+            p_telefone: data.telefone,
+            p_codigo_conexao: codigoEmpresaNorm,
+          }
+        );
+
+        if (errVinculo) {
+          const msg =
+            errVinculo.message ||
+            "Não foi possível validar o código da empresa.";
+          if (msg.toLowerCase().includes("telefone")) {
+            setError("telefone", { message: msg });
+          } else {
+            setError("codigoEmpresa", { message: msg });
+          }
+          return;
+        }
+      }
 
       const { data: authData, error } = await supabase.auth.signUp({
         email: emailNorm,
@@ -129,6 +152,8 @@ function CadastroForm() {
               data.role === "empresa"
                 ? (data.enderecoEmpresa || "").trim()
                 : undefined,
+            codigo_empresa:
+              data.role === "entregador" ? codigoEmpresaNorm : undefined,
           },
         },
       });
@@ -320,9 +345,29 @@ function CadastroForm() {
             </div>
           </>
         ) : roleAtual === "entregador" ? (
-          <p className="hint" style={{ margin: "-4px 0 12px" }}>
-            Use o mesmo telefone que o estabelecimento cadastrou para você.
-          </p>
+          <div className="field">
+            <label htmlFor="f-codigo-empresa">
+              Código da empresa
+              <span className="req" aria-hidden="true"> *</span>
+            </label>
+            <input
+              id="f-codigo-empresa"
+              type="text"
+              placeholder="Ex.: VILA482"
+              autoCapitalize="characters"
+              style={{ textTransform: "uppercase" }}
+              aria-required="true"
+              aria-invalid={Boolean(errors.codigoEmpresa)}
+              aria-describedby="e-codigo-empresa h-codigo-empresa"
+              {...register("codigoEmpresa")}
+            />
+            <p className="hint" id="h-codigo-empresa">
+              Informe o código de conexão fornecido pelo estabelecimento para vincular sua conta já no cadastro.
+            </p>
+            <p className="err" id="e-codigo-empresa" role="alert">
+              {errors.codigoEmpresa?.message || ""}
+            </p>
+          </div>
         ) : null}
 
         <div className="field">

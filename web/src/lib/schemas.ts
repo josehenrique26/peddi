@@ -22,8 +22,8 @@ export const cadastroSchema = z
     telefone: z
       .string()
       .refine(
-        (v) => v.replace(/\D/g, "").length >= 10,
-        "Informe um telefone com DDD."
+        (v) => /^\d{2}9?\d{8}$/.test(v.replace(/\D/g, "")),
+        "Informe um telefone válido com DDD."
       ),
     role: z.enum(["cliente", "empresa", "entregador"], {
       errorMap: () => ({ message: "Selecione um perfil de acesso." }),
@@ -31,6 +31,7 @@ export const cadastroSchema = z
     nomeEmpresa: z.string().optional().default(""),
     tipoNegocio: z.string().optional().default("Pizzaria"),
     enderecoEmpresa: z.string().optional().default(""),
+    codigoEmpresa: z.string().optional().default(""),
     password: z.string().min(6, "Use ao menos 6 caracteres."),
     confirm: z.string().min(1, "Confirme a senha."),
   })
@@ -55,6 +56,15 @@ export const cadastroSchema = z
           code: z.ZodIssueCode.custom,
           path: ["enderecoEmpresa"],
           message: "Informe o endereço.",
+        });
+      }
+    }
+    if (dados.role === "entregador") {
+      if ((dados.codigoEmpresa || "").trim().length < 4) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["codigoEmpresa"],
+          message: "Informe o código de conexão da empresa.",
         });
       }
     }

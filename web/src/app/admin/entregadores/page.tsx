@@ -1,8 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState } from "@/components/EmptyState";
@@ -10,17 +8,15 @@ import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/ToastProvider";
 import { useCourierDeliveryHistory, useCouriers } from "@/hooks/useCouriers";
 import { formatarTelefone } from "@/lib/format";
-import { entregadorSchema, type EntregadorFormData } from "@/lib/schemas";
 import { obterEmpresaAtual } from "@/lib/supabase";
 import { gerarCodigoConexao } from "@/services/connection-code";
 import {
-  cadastrarEntregador,
   definirEntregadorAtivo,
   type EntregadorRecord,
 } from "@/services/couriers";
 import { useAdminShell } from "@/components/AdminShellContext";
 
-// Rota: /admin/entregadores — Cadastro e gestão dos entregadores da empresa
+// Rota: /admin/entregadores — Controle de entregadores vinculados e código de conexão da empresa
 export default function AdminEntregadoresPage() {
   const queryClient = useQueryClient();
   const { avisar } = useToast();
@@ -40,32 +36,10 @@ export default function AdminEntregadoresPage() {
   });
 
   const {
-    register,
-    handleSubmit,
-    reset,
-    formState: { errors },
-  } = useForm<EntregadorFormData>({
-    resolver: zodResolver(entregadorSchema),
-    defaultValues: { nome: "", telefone: "" },
-  });
-
-  const {
     data: entregadores = [],
     isLoading,
     error,
   } = useCouriers(empresa?.id);
-
-  const cadastrarMutation = useMutation({
-    mutationFn: cadastrarEntregador,
-    onSuccess: () => {
-      reset({ nome: "", telefone: "" });
-      queryClient.invalidateQueries({ queryKey: ["admin-entregadores"] });
-      avisar("Entregador cadastrado.");
-    },
-    onError: (erro: Error) => {
-      avisar(erro.message, "err");
-    },
-  });
 
   const statusMutation = useMutation({
     mutationFn: ({ id, ativo }: { id: string; ativo: boolean }) =>
@@ -93,10 +67,6 @@ export default function AdminEntregadoresPage() {
       avisar(erro.message, "err");
     },
   });
-
-  function cadastrar(dados: EntregadorFormData) {
-    cadastrarMutation.mutate(dados);
-  }
 
   async function copiarCodigo() {
     if (!empresa) {
@@ -127,55 +97,6 @@ export default function AdminEntregadoresPage() {
       </div>
 
       <div className="stack">
-        <section className="panel" aria-labelledby="titulo-cadastro">
-          <h3 id="titulo-cadastro">Novo entregador</h3>
-          <form className="two" onSubmit={handleSubmit(cadastrar)} noValidate>
-            <div className="field">
-              <label htmlFor="courier-nome">Nome</label>
-              <input
-                id="courier-nome"
-                type="text"
-                aria-required="true"
-                aria-invalid={Boolean(errors.nome)}
-                {...register("nome")}
-              />
-              {errors.nome ? (
-                <p className="err" role="alert">{errors.nome.message}</p>
-              ) : null}
-            </div>
-
-            <div className="field">
-              <label htmlFor="courier-telefone">Telefone</label>
-              <input
-                id="courier-telefone"
-                type="tel"
-                inputMode="tel"
-                maxLength={15}
-                aria-required="true"
-                aria-invalid={Boolean(errors.telefone)}
-                {...register("telefone", {
-                  onChange: (event) => {
-                    event.target.value = formatarTelefone(event.target.value);
-                  },
-                })}
-              />
-              {errors.telefone ? (
-                <p className="err" role="alert">{errors.telefone.message}</p>
-              ) : null}
-            </div>
-
-            <div className="row">
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={cadastrarMutation.isPending}
-              >
-                {cadastrarMutation.isPending ? "Cadastrando..." : "Cadastrar entregador"}
-              </button>
-            </div>
-          </form>
-        </section>
-
         <section className="panel" aria-labelledby="titulo-lista">
           <h3 id="titulo-lista">Entregadores cadastrados</h3>
 
@@ -189,8 +110,8 @@ export default function AdminEntregadoresPage() {
           ) : entregadores.length === 0 ? (
             <EmptyState
               icone="bike"
-              titulo="Nenhum entregador cadastrado"
-              descricao="Cadastre o primeiro entregador pelo formulário acima."
+              titulo="Nenhum entregador vinculado"
+              descricao="Compartilhe o código de conexão abaixo para que entregadores se vinculem no cadastro."
             />
           ) : (
             <div className="stack">
