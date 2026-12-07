@@ -13,7 +13,6 @@ import { ProductImage } from "@/components/ProductImage";
 import { useToast } from "@/components/ToastProvider";
 import { HOME_DO_PERFIL, normalizarPerfil, type Perfil } from "@/lib/auth";
 import type { ProdutoRecord } from "@/lib/cardapio";
-import { contarItens } from "@/lib/carrinho";
 import { PEDIDOS_FALLBACK, type OrderRecord } from "@/lib/demo-orders";
 import { brl, codigoPedidoCurto, plural } from "@/lib/format";
 import { ESTADOS_PEDIDO } from "@/lib/reports";
@@ -28,7 +27,6 @@ import {
   PRODUTOS_FALLBACK,
   resolverLojaPorCodigo,
 } from "@/services/cardapio";
-import { useCarrinho } from "@/stores/cart-store";
 
 const BURGER_ID = "11111111-1111-4111-8111-111111111102";
 const LIA_ID = "11111111-1111-4111-8111-111111111103";
@@ -222,8 +220,6 @@ interface SessaoHome {
 export default function HomePage() {
   const router = useRouter();
   const { avisar } = useToast();
-
-  const totalItensCarrinho = useCarrinho((state) => contarItens(state.itens));
 
   const [busca, setBusca] = useState("");
   const [categoriaAtiva, setCategoriaAtiva] = useState("todas");
@@ -529,21 +525,6 @@ export default function HomePage() {
           </span>
 
           <span className="grow" />
-
-          {totalItensCarrinho > 0 ? (
-            <Link
-              className="btn btn-ghost btn-sm cartlink"
-              href="/carrinho"
-              aria-label={`Carrinho, ${totalItensCarrinho} ${plural(
-                totalItensCarrinho,
-                "item",
-                "itens"
-              )}`}
-            >
-              <Icon name="cart" size={16} />
-              <span className="cnt">{totalItensCarrinho}</span>
-            </Link>
-          ) : null}
 
           {usuario ? (
             <>

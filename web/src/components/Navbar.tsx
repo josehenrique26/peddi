@@ -86,13 +86,17 @@ export function Navbar() {
     router.refresh();
   }
 
-  const isAreaCliente =
-    pathname.startsWith("/cardapio") ||
-    pathname.startsWith("/carrinho") ||
-    pathname.startsWith("/checkout") ||
-    pathname.startsWith("/pedidos");
-  const isAreaEmpresa = pathname.startsWith("/admin");
-  const isAreaEntregador = pathname.startsWith("/entregador");
+  const linkCarrinho = (
+    <Link href="/carrinho" className="dbtn">
+      <Icon name="cart" size={15} /> Carrinho ({totalItens})
+    </Link>
+  );
+
+  const linksEntregador = [
+    { href: "/entregador/disponiveis", icone: "bag", rotulo: "Disponíveis" },
+    { href: "/entregador/viagem", icone: "route", rotulo: "Viagens" },
+    { href: "/entregador/historico", icone: "clock", rotulo: "Histórico" },
+  ];
 
   return (
     <header
@@ -112,59 +116,41 @@ export function Navbar() {
           <span>Peddi</span>
         </Link>
 
-        <span className="tag">Visão:</span>
-        <nav className="seg" aria-label="Áreas do sistema">
-          <button
-            type="button"
-            aria-pressed={isAreaCliente}
-            onClick={() => router.push("/area-cliente")}
-          >
-            <Icon name="bag" size={15} /> Cliente
-          </button>
-          <button
-            type="button"
-            aria-pressed={isAreaEmpresa}
-            onClick={() => router.push("/admin/dashboard")}
-          >
-            <Icon name="store" size={15} /> Empresa
-          </button>
-          <button
-            type="button"
-            aria-pressed={isAreaEntregador}
-            onClick={() => router.push("/entregador/disponiveis")}
-          >
-            <Icon name="bike" size={15} /> Entregador
-          </button>
-        </nav>
-
-        <Link href="/pedidos" className="dbtn">
-          <Icon name="receipt" size={15} /> Meus Pedidos
-        </Link>
-
-        <Link href="/carrinho" className="dbtn">
-          <Icon name="cart" size={15} /> Carrinho ({totalItens})
-        </Link>
-
         <span className="grow" />
 
         {usuario ? (
           <div className="row" style={{ gap: 8 }}>
-            <Link
-              href={
-                usuario.role === "cliente"
-                  ? "/pedidos"
-                  : HOME_DO_PERFIL[usuario.role]
-              }
-              className="dbtn"
-            >
-              <Icon
-                name={usuario.role === "cliente" ? "receipt" : "grid"}
-                size={15}
-              />
-              <span>
-                {usuario.role === "cliente" ? "Meus pedidos" : "Meu painel"}
-              </span>
-            </Link>
+            {usuario.role === "cliente" ? linkCarrinho : null}
+            {usuario.role === "entregador" ? (
+              linksEntregador.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className="dbtn"
+                  aria-current={pathname.startsWith(link.href) ? "page" : undefined}
+                >
+                  <Icon name={link.icone} size={15} />
+                  <span>{link.rotulo}</span>
+                </Link>
+              ))
+            ) : (
+              <Link
+                href={
+                  usuario.role === "cliente"
+                    ? "/pedidos"
+                    : HOME_DO_PERFIL[usuario.role]
+                }
+                className="dbtn"
+              >
+                <Icon
+                  name={usuario.role === "cliente" ? "receipt" : "grid"}
+                  size={15}
+                />
+                <span>
+                  {usuario.role === "cliente" ? "Meus pedidos" : "Meu painel"}
+                </span>
+              </Link>
+            )}
             <span className="badge b-orange">
               <Icon name="user" size={13} />
               <span>
@@ -182,6 +168,10 @@ export function Navbar() {
           </div>
         ) : (
           <div className="row" style={{ gap: 8 }}>
+            <Link href="/pedidos" className="dbtn">
+              <Icon name="receipt" size={15} /> Meus Pedidos
+            </Link>
+            {linkCarrinho}
             <Link href="/login" className="dbtn">
               <Icon name="key" size={15} /> Entrar
             </Link>

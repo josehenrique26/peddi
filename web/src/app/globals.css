@@ -427,6 +427,12 @@ input.busca:focus {
 .demo .dbtn:hover {
   background: var(--graphite-2);
 }
+.demo .dbtn[aria-current="page"] {
+  background: var(--orange);
+  border-color: var(--orange);
+  color: #fff;
+  font-weight: 700;
+}
 .demo a.home {
   display: inline-flex;
   align-items: center;
@@ -845,21 +851,33 @@ input.busca:focus {
    admin.css — Menu lateral, KPIs, Gráfico e Tabela da Empresa
    ========================================================================== */
 .adm {
-  display: grid;
-  grid-template-columns: 252px 1fr;
+  display: block;
+  padding-left: 252px;
   min-height: calc(100dvh - 56px);
 }
 .side {
   background: var(--graphite);
   color: var(--on-graphite);
-  position: sticky;
-  top: 56px;
-  height: calc(100dvh - 56px);
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 252px;
+  height: 100dvh;
+  z-index: 70;
   display: flex;
   flex-direction: column;
   padding: 18px 12px;
   gap: 4px;
   overflow-y: auto;
+  border-right: 1px solid var(--graphite-line);
+}
+@media (min-width: 901px) {
+  body:has(.adm) .demo {
+    margin-left: 252px;
+  }
+  body:has(.adm) .demo .home {
+    display: none;
+  }
 }
 .side-logo { color: var(--on-graphite); padding: 0 8px; }
 .side .co {
@@ -1757,7 +1775,7 @@ button.oid {
 @media (max-width: 900px) {
   .two-col { grid-template-columns: 1fr; }
   .sticky-side { position: static; }
-  .adm { grid-template-columns: 1fr; }
+  .adm { padding-left: 0; }
   .side {
     position: fixed;
     left: 0;
