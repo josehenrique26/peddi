@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { corFundoProduto } from "@/lib/cardapio";
 
 interface ProductImageProps {
@@ -21,6 +21,10 @@ export function ProductImage({
 }: ProductImageProps) {
   const [falhouImagem, setFalhouImagem] = useState(false);
   const classe = tamanho === "sm" ? "pimg-sm" : "pimg";
+
+  useEffect(() => {
+    setFalhouImagem(false);
+  }, [imagemUrl]);
 
   if (imagemUrl && !falhouImagem) {
     return (

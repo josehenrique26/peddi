@@ -1,12 +1,46 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
 import { brl } from "@/lib/format";
 import { listarLojasPublicas } from "@/services/cardapio";
+
+function MarcaLoja({
+  nome,
+  logoUrl,
+  icone,
+}: {
+  nome: string;
+  logoUrl: string | null;
+  icone: string;
+}) {
+  const [falhouImagem, setFalhouImagem] = useState(false);
+
+  useEffect(() => {
+    setFalhouImagem(false);
+  }, [logoUrl]);
+
+  if (logoUrl && !falhouImagem) {
+    return (
+      // biome-ignore lint/performance/noImgElement: URLs públicas do Supabase podem usar hosts diferentes.
+      <img
+        className="em"
+        src={logoUrl}
+        alt={`Logomarca de ${nome}`}
+        onError={() => setFalhouImagem(true)}
+      />
+    );
+  }
+
+  return (
+    <span className="em" aria-hidden="true">
+      {icone || "🍽️"}
+    </span>
+  );
+}
 
 export function DiretorioLojas() {
   const [busca, setBusca] = useState("");
@@ -136,9 +170,11 @@ export function DiretorioLojas() {
                   color: "var(--ink)",
                 }}
               >
-                <span className="em" aria-hidden="true">
-                  {loja.icone_marca || "🍽️"}
-                </span>
+                <MarcaLoja
+                  nome={loja.nome}
+                  logoUrl={loja.logo_url}
+                  icone={loja.icone_marca || "🍽️"}
+                />
                 <div>
                   <h3>{loja.nome}</h3>
                   <span className="cat2">

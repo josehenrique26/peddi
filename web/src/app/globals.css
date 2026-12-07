@@ -1616,6 +1616,9 @@ button.oid {
   font-size: 1.9rem;
   flex: none;
 }
+.scard img.em {
+  object-fit: cover;
+}
 .scard h3 { font-size: 1.15rem; color: inherit; }
 .scard .top span.cat2 { font-size: 0.88rem; opacity: 0.85; }
 .scard .cut {
