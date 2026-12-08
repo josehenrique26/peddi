@@ -45,6 +45,7 @@ export interface SessaoCliente {
   userId: string | null;
   nome: string;
   telefone: string;
+  establishmentId: string | null;
   role: "cliente" | "empresa" | "entregador";
 }
 
@@ -93,6 +94,7 @@ export async function obterSessaoCliente(): Promise<SessaoCliente> {
       userId: "demo-cliente",
       nome: "Ana Beatriz Lima",
       telefone: "(83) 90000-0101",
+      establishmentId: null,
       role: "cliente",
     };
   }
@@ -107,13 +109,14 @@ export async function obterSessaoCliente(): Promise<SessaoCliente> {
       userId: null,
       nome: "",
       telefone: "",
+      establishmentId: null,
       role: "cliente",
     };
   }
 
   const { data: perfil } = await supabase
     .from("profiles")
-    .select("nome, telefone, role")
+    .select("nome, telefone, role, establishment_id")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -135,6 +138,7 @@ export async function obterSessaoCliente(): Promise<SessaoCliente> {
     userId: user.id,
     nome,
     telefone: telefoneBruto ? formatarTelefone(telefoneBruto) : "",
+    establishmentId: perfil?.establishment_id ?? null,
     role,
   };
 }

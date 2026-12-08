@@ -58,7 +58,7 @@ export async function middleware(request: NextRequest) {
   const isRotaAuth =
     pathname.startsWith("/login") || pathname.startsWith("/cadastro");
 
-  // 1) Visitante sem sessão tentando acessar área restrita (/admin/*, /entregador/* ou /pedidos/*):
+  // 1) Visitante sem sessão tentando acessar área restrita:
   //    Exibe o aviso "Entre para continuar" do protótipo (mantendo a URL original via rewrite).
   if (!user && perfilExigido) {
     const gateUrl = request.nextUrl.clone();
@@ -119,9 +119,12 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/cardapio/:path*",
     "/admin/:path*",
     "/entregador/:path*",
     "/pedidos/:path*",
+    "/checkout",
+    "/checkout/:path*",
     "/login",
     "/cadastro",
   ],

@@ -1,33 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { AdminShellContext } from "@/components/AdminShellContext";
 import {
-  EMPRESA_FALLBACK,
   isSupabaseConfigured,
   obterEmpresaAtual,
   supabase,
 } from "@/lib/supabase";
 import { PEDIDOS_FALLBACK } from "@/lib/demo-orders";
 import { Icon } from "@/components/Icon";
-import { useToast } from "@/components/ToastProvider";
-
-interface AdminShellContextValue {
-  abrirMenuMovel: () => void;
-}
-
-const AdminShellContext = createContext<AdminShellContextValue>({
-  abrirMenuMovel: () => {},
-});
-
-export const useAdminShell = () => useContext(AdminShellContext);
 
 const NAV_ITEMS = [
   { chave: "dashboard", icone: "grid", rotulo: "Dashboard", destino: "/admin/dashboard" },
   { chave: "pedidos", icone: "receipt", rotulo: "Pedidos", destino: "/admin/pedidos" },
-  { chave: "cardapio", icone: "book", rotulo: "Cardápio", destino: "/admin/cardapio" },
+  { chave: "cardapio", icone: "book", rotulo: "Cardápio", destino: "/admin/products" },
   { chave: "entregadores", icone: "bike", rotulo: "Entregadores", destino: "/admin/entregadores" },
   { chave: "config", icone: "sliders", rotulo: "Configurações", destino: "/admin/config" },
 ] as const;
@@ -39,16 +28,7 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
-  const { avisar } = useToast();
   const [menuAberto, setMenuAberto] = useState(false);
-
-  async function handleLogout() {
-    await supabase.auth.signOut();
-    avisar("Você saiu da conta.", "info");
-    router.push("/");
-    router.refresh();
-  }
 
   // Fecha a gaveta móvel ao trocar de rota ou pressionar Escape
   useEffect(() => {
@@ -63,14 +43,19 @@ export default function AdminLayout({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const { data: empresa = EMPRESA_FALLBACK } = useQuery({
+  const {
+    data: empresa,
+    isLoading: empresaCarregando,
+    error: erroEmpresa,
+  } = useQuery({
     queryKey: ["empresa-atual"],
     queryFn: obterEmpresaAtual,
   });
 
   const { data: qtdNovos = 0 } = useQuery({
-    queryKey: ["admin-pedidos-novos-count", empresa.id],
+    queryKey: ["admin-pedidos-novos-count", empresa?.id],
     queryFn: async () => {
+      if (!empresa) throw new Error("Estabelecimento não carregado.");
       if (!isSupabaseConfigured) {
         return PEDIDOS_FALLBACK.filter((p) => p.status === "recebido").length;
       }
@@ -83,8 +68,28 @@ export default function AdminLayout({
       }
       return count ?? 0;
     },
+    enabled: Boolean(empresa),
     refetchInterval: 5000,
   });
+
+  if (!empresa) {
+    const mensagem = empresaCarregando
+      ? "Carregando estabelecimento..."
+      : erroEmpresa instanceof Error
+        ? erroEmpresa.message
+        : "Nenhum estabelecimento disponível para esta conta.";
+
+    return (
+      <div className="adm">
+        <main className="adm-main">
+          <section className="panel" role={empresaCarregando ? "status" : "alert"}>
+            <h2>{empresaCarregando ? "Aguarde" : "Não foi possível carregar a empresa"}</h2>
+            <p>{mensagem}</p>
+          </section>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <AdminShellContext.Provider
@@ -148,15 +153,6 @@ export default function AdminLayout({
               );
             })}
           </nav>
-
-          <span className="sp" />
-
-          <Link href={`/cardapio?loja=${empresa.slug}`} className="nl">
-            <Icon name="eye" size={19} /> Ver como cliente
-          </Link>
-          <button type="button" onClick={handleLogout} className="nl">
-            <Icon name="logout" size={19} /> Sair
-          </button>
         </aside>
 
         <div

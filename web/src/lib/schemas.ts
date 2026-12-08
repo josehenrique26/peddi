@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { lerPreco, normalizarCodigo, normalizarSlug } from "./format";
+import { apenasDigitos, lerPreco, normalizarSlug } from "./format";
 export {
   checkoutSchema,
   type CheckoutFormData,
@@ -22,8 +22,8 @@ export const cadastroSchema = z
     telefone: z
       .string()
       .refine(
-        (v) => v.replace(/\D/g, "").length >= 10,
-        "Informe um telefone com DDD."
+        (v) => /^\d{2}9?\d{8}$/.test(v.replace(/\D/g, "")),
+        "Informe um telefone válido com DDD."
       ),
     role: z.enum(["cliente", "empresa", "entregador"], {
       errorMap: () => ({ message: "Selecione um perfil de acesso." }),
@@ -31,6 +31,7 @@ export const cadastroSchema = z
     nomeEmpresa: z.string().optional().default(""),
     tipoNegocio: z.string().optional().default("Pizzaria"),
     enderecoEmpresa: z.string().optional().default(""),
+    codigoEmpresa: z.string().optional().default(""),
     password: z.string().min(6, "Use ao menos 6 caracteres."),
     confirm: z.string().min(1, "Confirme a senha."),
   })
@@ -58,17 +59,62 @@ export const cadastroSchema = z
         });
       }
     }
+    if (dados.role === "entregador") {
+      if ((dados.codigoEmpresa || "").trim().length < 4) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["codigoEmpresa"],
+          message: "Informe o código de conexão da empresa.",
+        });
+      }
+    }
   });
 
 // 3. Validação do Checkout (definida em @/schemas/address e reexportada acima)
 
-// 4. Validação de Produto (CRUD da empresa)
-export const produtoSchema = z.object({
-  nome: z.string().min(2, "Nome do produto é obrigatório"),
-  descricao: z.string().optional(),
-  preco: z.coerce.number().positive("O preço deve ser maior que zero"),
-  categoryId: z.string().min(1, "Selecione uma categoria"),
-  disponivel: z.boolean().default(true),
+// 4. Validação de Produto (CRUD da empresa). O formulário recebe reais e transforma em centavos.
+function converterPrecoCentavos(valor: string): number {
+  const [reais, fracao = ""] = valor.replace(",", ".").split(".");
+  return Number(reais) * 100 + Number(fracao.padEnd(2, "0"));
+}
+
+const precoProdutoReaisSchema = z
+  .string()
+  .trim()
+  .regex(/^\d+(?:[,.]\d{1,2})?$/, "Informe um preço válido, como 45,90.")
+  .refine(
+    (valor) => {
+      const centavos = converterPrecoCentavos(valor);
+      return Number.isSafeInteger(centavos) && centavos > 0;
+    },
+    "O preço deve ser maior que zero e ter no máximo duas casas decimais.",
+  );
+
+export const produtoFormSchema = z.object({
+  nome: z.string().trim().min(2, "Informe o nome do produto.").max(100),
+  descricao: z.string().trim().max(500, "A descrição deve ter até 500 caracteres."),
+  preco: precoProdutoReaisSchema,
+  categoryId: z.string().uuid("Selecione uma categoria válida."),
+  disponivel: z.boolean(),
+});
+
+export const produtoSchema = produtoFormSchema.transform((dados) => ({
+  ...dados,
+  preco: converterPrecoCentavos(dados.preco),
+}));
+
+export const produtoPayloadSchema = z.object({
+  nome: z.string().trim().min(2).max(100),
+  descricao: z.string().trim().max(500).default(""),
+  preco: z.number().int().positive(),
+  categoryId: z.string().uuid(),
+  disponivel: z.boolean(),
+  imagem_url: z.string().url().nullable().optional(),
+  icone_emoji: z.string().max(16).default("🍕"),
+});
+
+export const categoriaSchema = z.object({
+  nome: z.string().trim().min(2, "Informe o nome da categoria.").max(60),
 });
 
 // 5. Validação do Código de Entrega (4 dígitos)
@@ -99,13 +145,6 @@ export const configEmpresaSchema = z.object({
       (v) => v.length >= 3 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(v),
       "Use ao menos 3 caracteres: letras minúsculas, números e hífen."
     ),
-  codigo_conexao: z
-    .string()
-    .transform((v) => normalizarCodigo(v))
-    .refine(
-      (v) => /^[A-Z0-9]{4,10}$/.test(v),
-      "Use de 4 a 10 letras ou números, sem espaços."
-    ),
   taxa_campo: z
     .string()
     .refine(
@@ -116,3 +155,21 @@ export const configEmpresaSchema = z.object({
   cor_marca: z.string().default("#FF6A1A"),
   icone_marca: z.string().default("🍕"),
 });
+
+// 7. Validação de Entregadores (RF-EMP-10)
+export const entregadorSchema = z.object({
+  nome: z
+    .string()
+    .trim()
+    .min(2, "Informe o nome do entregador.")
+    .max(100, "O nome deve ter até 100 caracteres."),
+  telefone: z
+    .string()
+    .transform((v) => apenasDigitos(v))
+    .refine(
+      (v) => /^\d{2}9?\d{8}$/.test(v),
+      "Informe um telefone com DDD. Ex.: (83) 90000-0000.",
+    ),
+});
+
+export type EntregadorFormData = z.infer<typeof entregadorSchema>;

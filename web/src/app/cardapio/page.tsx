@@ -1,8 +1,8 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { BarraCarrinhoFlutuante } from "@/components/BarraCarrinhoFlutuante";
 import { CardProduto } from "@/components/CardProduto";
@@ -15,10 +15,23 @@ import { obterLojaPorId } from "@/services/cardapio";
 import { useCarrinho } from "@/stores/cart-store";
 
 function ConteudoCardapio() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const slugParam = searchParams.get("empresa") || searchParams.get("loja");
 
-  const { loja, categorias, produtos, carregando, erro, recarregar } = useCardapio(slugParam);
+  useEffect(() => {
+    if (!slugParam) {
+      router.replace("/");
+    }
+  }, [slugParam, router]);
+
+  if (!slugParam) return null;
+  return <ConteudoCardapioLoja slugParam={slugParam} />;
+}
+
+function ConteudoCardapioLoja({ slugParam }: { slugParam: string }) {
+  const { loja, categorias, produtos, carregando, erro, recarregar } =
+    useCardapio(slugParam);
 
   const lojaCarrinhoId = useCarrinho((state) => state.lojaId);
   const temItensCarrinho = useCarrinho((state) => state.itens.length > 0);
@@ -283,7 +296,7 @@ function ConteudoCardapio() {
   );
 }
 
-// Rota: /cardapio — O cliente visualiza o estabelecimento, filtra por categoria e busca produtos
+// /cardapio lista lojas; ?empresa=slug ou ?loja=slug abre o cardápio daquela loja.
 export default function CardapioPage() {
   return (
     <Suspense

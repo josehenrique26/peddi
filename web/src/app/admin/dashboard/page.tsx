@@ -28,7 +28,7 @@ import {
 import { BadgeStatus } from "@/components/BadgeStatus";
 import { BarChart } from "@/components/BarChart";
 import { Icon } from "@/components/Icon";
-import { useAdminShell } from "../layout";
+import { useAdminShell } from "@/components/AdminShellContext";
 
 const NOME_PERIODO: Record<"dia" | "semana" | "mes", string> = {
   dia: "hoje, por hora",
@@ -140,7 +140,7 @@ export default function AdminDashboardPage() {
         </button>
         <h1 className="grow">Dashboard</h1>
         <div className="atalhos">
-          <Link className="btn btn-primary btn-sm" href="/admin/cardapio">
+          <Link className="btn btn-primary btn-sm" href="/admin/products">
             <Icon name="plus" size={15} /> Novo produto
           </Link>
           <Link className="btn btn-ghost btn-sm" href="/admin/pedidos">

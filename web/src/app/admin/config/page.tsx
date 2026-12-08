@@ -9,7 +9,6 @@ import { z } from "zod";
 import { configEmpresaSchema } from "@/lib/schemas";
 import {
   lerPreco,
-  normalizarCodigo,
   normalizarSlug,
   precoParaCampo,
 } from "@/lib/format";
@@ -25,8 +24,13 @@ import {
   supabase,
   type EstablishmentRecord,
 } from "@/lib/supabase";
-import { useAdminShell } from "../layout";
+import { useAdminShell } from "@/components/AdminShellContext";
 import { Icon } from "@/components/Icon";
+import { ImageUpload } from "@/components/ImageUpload";
+import {
+  enviarImagemCatalogo,
+  removerImagemCatalogo,
+} from "@/services/catalog-storage";
 
 type ConfigFormData = z.infer<typeof configEmpresaSchema>;
 
@@ -42,6 +46,8 @@ export default function AdminConfigPage() {
   const [toast, setToast] = useState<ToastMsg | null>(null);
   const [confirmarDesativacao, setConfirmarDesativacao] =
     useState<ConfigFormData | null>(null);
+  const [logoArquivo, setLogoArquivo] = useState<File | null>(null);
+  const [logoRemovida, setLogoRemovida] = useState(false);
 
   function avisar(texto: string, tipo: ToastMsg["tipo"] = "ok") {
     setToast({ texto, tipo });
@@ -70,7 +76,6 @@ export default function AdminConfigPage() {
       endereco: empresa.endereco,
       descricao: empresa.descricao || "",
       slug: empresa.slug,
-      codigo_conexao: empresa.codigo_conexao,
       taxa_campo: precoParaCampo(empresa.taxa_entrega),
       ativo: empresa.ativo,
       cor_marca: empresa.cor_marca,
@@ -86,7 +91,6 @@ export default function AdminConfigPage() {
         endereco: empresa.endereco,
         descricao: empresa.descricao || "",
         slug: empresa.slug,
-        codigo_conexao: empresa.codigo_conexao,
         taxa_campo: precoParaCampo(empresa.taxa_entrega),
         ativo: empresa.ativo,
         cor_marca: empresa.cor_marca,
@@ -102,7 +106,6 @@ export default function AdminConfigPage() {
   const salvarMutation = useMutation({
     mutationFn: async (dados: ConfigFormData) => {
       const slugNorm = normalizarSlug(dados.slug);
-      const codeNorm = normalizarCodigo(dados.codigo_conexao);
       const taxaCentavos = lerPreco(dados.taxa_campo);
 
       const registroAtualizado: EstablishmentRecord = {
@@ -112,7 +115,6 @@ export default function AdminConfigPage() {
         endereco: dados.endereco.trim(),
         descricao: (dados.descricao ?? "").trim(),
         slug: slugNorm,
-        codigo_conexao: codeNorm,
         taxa_entrega: taxaCentavos,
         ativo: Boolean(dados.ativo),
         cor_marca: dados.cor_marca,
@@ -120,37 +122,38 @@ export default function AdminConfigPage() {
       };
 
       if (!isSupabaseConfigured) {
-        return registroAtualizado;
+        if (logoArquivo || logoRemovida) {
+          throw new Error("Configure o Supabase para enviar ou remover a logo.");
+        }
+        return { registroAtualizado, avisoLimpeza: null };
       }
 
-      // Verifica duplicidade de slug ou código de acesso em outras empresas
-      const { data: conflitoSlug } = await supabase
+      // Verifica a duplicidade do slug; a unicidade do código é garantida pelo banco.
+      const { data: conflitoSlug, error: erroConflitoSlug } = await supabase
         .from("establishments")
         .select("id")
         .eq("slug", slugNorm)
         .neq("id", empresa.id)
         .maybeSingle();
 
+      if (erroConflitoSlug) throw erroConflitoSlug;
       if (conflitoSlug) {
-        const err: any = new Error("Este identificador já está em uso por outra empresa.");
-        err.campo = "slug";
-        throw err;
+        throw Object.assign(
+          new Error("Este identificador já está em uso por outra empresa."),
+          { campo: "slug" as const },
+        );
       }
 
-      const { data: conflitoCodigo } = await supabase
-        .from("establishments")
-        .select("id")
-        .eq("codigo_conexao", codeNorm)
-        .neq("id", empresa.id)
-        .maybeSingle();
-
-      if (conflitoCodigo) {
-        const err: any = new Error("Este código já está em uso por outra empresa.");
-        err.campo = "codigo_conexao";
-        throw err;
+      let novaLogoUrl = empresa.logo_url ?? null;
+      let logoEnviadaUrl: string | null = null;
+      if (logoArquivo) {
+        logoEnviadaUrl = await enviarImagemCatalogo("logos", empresa.id, logoArquivo);
+        novaLogoUrl = logoEnviadaUrl;
+      } else if (logoRemovida) {
+        novaLogoUrl = null;
       }
 
-      const { error } = await supabase
+      const { data: atualizado, error } = await supabase
         .from("establishments")
         .update({
           nome: registroAtualizado.nome,
@@ -158,27 +161,69 @@ export default function AdminConfigPage() {
           endereco: registroAtualizado.endereco,
           descricao: registroAtualizado.descricao,
           slug: registroAtualizado.slug,
-          codigo_conexao: registroAtualizado.codigo_conexao,
           taxa_entrega: registroAtualizado.taxa_entrega,
           ativo: registroAtualizado.ativo,
           cor_marca: registroAtualizado.cor_marca,
           icone_marca: registroAtualizado.icone_marca,
+          logo_url: novaLogoUrl,
         })
-        .eq("id", empresa.id);
+        .eq("id", empresa.id)
+        .select("id")
+        .maybeSingle();
 
-      if (error) throw error;
-      return registroAtualizado;
+      if (error?.code === "23505" && error.message.includes("slug")) {
+        if (logoEnviadaUrl) {
+          await removerImagemCatalogo("logos", empresa.id, logoEnviadaUrl);
+        }
+        throw Object.assign(
+          new Error("Este identificador já está em uso por outra empresa."),
+          { campo: "slug" as const },
+        );
+      }
+      if (error) {
+        if (logoEnviadaUrl) {
+          try {
+            await removerImagemCatalogo("logos", empresa.id, logoEnviadaUrl);
+          } catch {
+            throw new Error(
+              "Não foi possível salvar as configurações; a nova imagem também precisa ser removida no Storage.",
+            );
+          }
+        }
+        throw error;
+      }
+      if (!atualizado) {
+        if (logoEnviadaUrl) {
+          await removerImagemCatalogo("logos", empresa.id, logoEnviadaUrl);
+        }
+        throw new Error("Estabelecimento não encontrado ou sem permissão para atualizar.");
+      }
+
+      let avisoLimpeza: string | null = null;
+      if (empresa.logo_url && empresa.logo_url !== novaLogoUrl) {
+        try {
+          await removerImagemCatalogo("logos", empresa.id, empresa.logo_url);
+        } catch {
+          avisoLimpeza = "Configurações salvas, mas a logo antiga não pôde ser removida do Storage.";
+        }
+      }
+      return {
+        registroAtualizado: { ...registroAtualizado, logo_url: novaLogoUrl },
+        avisoLimpeza,
+      };
     },
-    onSuccess: (atualizada) => {
+    onSuccess: ({ registroAtualizado: atualizada, avisoLimpeza }) => {
       queryClient.setQueryData(["empresa-atual"], atualizada);
       queryClient.invalidateQueries({ queryKey: ["empresa-atual"] });
-      avisar("Configurações salvas.");
+      setLogoArquivo(null);
+      setLogoRemovida(false);
+      avisar(avisoLimpeza || "Configurações salvas.", avisoLimpeza ? "info" : "ok");
     },
-    onError: (err: any) => {
-      if (err?.campo === "slug" || err?.campo === "codigo_conexao") {
-        setError(err.campo, { message: err.message });
+    onError: (err: Error & { campo?: string }) => {
+      if (err.campo === "slug") {
+        setError("slug", { message: err.message });
       }
-      avisar(err?.message || "Não foi possível salvar. Confira os campos.", "err");
+      avisar(err.message || "Não foi possível salvar. Confira os campos.", "err");
     },
   });
 
@@ -198,6 +243,15 @@ export default function AdminConfigPage() {
       avisar("Link copiado.");
     } catch {
       avisar(`Copie manualmente: ${link}`, "info");
+    }
+  }
+
+  async function copiarCodigoConexao() {
+    try {
+      await navigator.clipboard.writeText(empresa.codigo_conexao);
+      avisar("Código de conexão copiado.");
+    } catch {
+      avisar(`Copie manualmente: ${empresa.codigo_conexao}`, "info");
     }
   }
 
@@ -334,23 +388,22 @@ export default function AdminConfigPage() {
               </div>
 
               <div className="field">
-                <label htmlFor="f-code">
-                  Código de acesso<span className="req" aria-hidden="true"> *</span>
-                </label>
+                <label htmlFor="f-code">Código de conexão</label>
                 <input
                   id="f-code"
                   type="text"
-                  autoCapitalize="characters"
-                  aria-required="true"
-                  aria-invalid={Boolean(errors.codigo_conexao)}
-                  {...register("codigo_conexao")}
+                  value={empresa.codigo_conexao}
+                  readOnly
+                  aria-readonly="true"
                 />
-                <p className="hint">4 a 10 letras ou números.</p>
-                {errors.codigo_conexao ? (
-                  <p className="err" role="alert">
-                    {errors.codigo_conexao.message}
-                  </p>
-                ) : null}
+                <p className="hint">O código é gerenciado na tela Entregadores.</p>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={copiarCodigoConexao}
+                >
+                  Copiar código
+                </button>
               </div>
             </div>
 
@@ -415,6 +468,22 @@ export default function AdminConfigPage() {
           {/* 4. Identidade visual no cardápio */}
           <section className="panel" aria-labelledby="h-marca">
             <h3 id="h-marca">Identidade visual no cardápio</h3>
+            <ImageUpload
+              id="logo-estabelecimento"
+              label="Logomarca do estabelecimento"
+              imageUrl={logoRemovida ? null : empresa.logo_url ?? null}
+              selectedFile={logoArquivo}
+              placeholder={<span aria-hidden="true" style={{ fontSize: 32 }}>🏪</span>}
+              onSelect={(file) => {
+                setLogoArquivo(file);
+                if (file) setLogoRemovida(false);
+              }}
+              onDiscardSelection={() => setLogoArquivo(null)}
+              onRemoveImage={() => {
+                setLogoArquivo(null);
+                setLogoRemovida(true);
+              }}
+            />
             <div className="marca-previa">
               <span
                 className="marca"

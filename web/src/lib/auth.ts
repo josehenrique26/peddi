@@ -4,7 +4,7 @@ export type Perfil = "cliente" | "empresa" | "entregador";
 
 /** Painel inicial de cada perfil (equivale ao homeOf() do protótipo). */
 export const HOME_DO_PERFIL: Record<Perfil, string> = {
-  cliente: "/cardapio",
+  cliente: "/",
   empresa: "/admin/dashboard",
   entregador: "/entregador/disponiveis",
 };
@@ -18,9 +18,10 @@ export const NOME_DO_PERFIL: Record<Perfil, string> = {
 
 /** Qual perfil é dono de cada área protegida. `null` = rota pública. */
 export function perfilDaRota(pathname: string): Perfil | null {
+  if (pathname.startsWith("/cardapio")) return "cliente";
   if (pathname.startsWith("/admin")) return "empresa";
   if (pathname.startsWith("/entregador")) return "entregador";
-  if (pathname.startsWith("/pedidos")) return "cliente";
+  if (pathname.startsWith("/pedidos") || pathname.startsWith("/checkout")) return "cliente";
   return null;
 }
 

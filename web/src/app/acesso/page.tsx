@@ -1,16 +1,29 @@
-"use client";
-
-import { Suspense } from "react";
-import { useSearchParams } from "next/navigation";
 import { AuthGate } from "@/components/AuthGate";
-import { normalizarPerfil } from "@/lib/auth";
+import {
+  normalizarPerfil,
+  perfilDaRota,
+} from "@/lib/auth";
 
-function AcessoRestritoContent() {
-  const searchParams = useSearchParams();
-  const perfilExigido = normalizarPerfil(searchParams.get("perfil"));
-  const next = searchParams.get("next");
-  const roleAtual = searchParams.get("atual");
-  const nomeAtual = searchParams.get("nome");
+interface AcessoRestritoPageProps {
+  searchParams: {
+    perfil?: string;
+    next?: string;
+    atual?: string;
+    nome?: string;
+  };
+}
+
+export default function AcessoRestritoPage({
+  searchParams,
+}: AcessoRestritoPageProps) {
+  const next = searchParams.next;
+  const perfilDoAviso = searchParams.perfil;
+  const perfilExigido =
+    typeof perfilDoAviso === "string"
+      ? normalizarPerfil(perfilDoAviso)
+      : (next ? perfilDaRota(next) : null) ?? "cliente";
+  const roleAtual = searchParams.atual;
+  const nomeAtual = searchParams.nome;
 
   const usuarioInicial =
     roleAtual && nomeAtual
@@ -26,14 +39,5 @@ function AcessoRestritoContent() {
       redirectTo={next}
       usuarioInicial={usuarioInicial}
     />
-  );
-}
-
-// Rota interna (/acesso) usada pelo Middleware para exibir os avisos de login necessário e restrição por perfil
-export default function AcessoRestritoPage() {
-  return (
-    <Suspense fallback={<div className="container gate">Verificando acesso...</div>}>
-      <AcessoRestritoContent />
-    </Suspense>
   );
 }

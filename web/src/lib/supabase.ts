@@ -49,56 +49,47 @@ export const EMPRESA_FALLBACK: EstablishmentRecord = {
   codigo_conexao: "VILA482",
 };
 
-/**
- * Busca o estabelecimento vinculado ao usuário logado (owner_id ou profiles.establishment_id).
- * Se não houver vínculo direto (ex.: banco recém-populado com seed.sql), retorna o primeiro estabelecimento cadastrado.
- */
+/** Busca o estabelecimento do dono autenticado ou a loja vinculada ao perfil, sem fallback global. */
 export async function obterEmpresaAtual(): Promise<EstablishmentRecord> {
   if (!isSupabaseConfigured) return EMPRESA_FALLBACK;
 
-  try {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+  const {
+    data: { user },
+    error: erroSessao,
+  } = await supabase.auth.getUser();
 
-    if (user) {
-      const { data: propria } = await supabase
-        .from("establishments")
-        .select("*")
-        .eq("owner_id", user.id)
-        .maybeSingle();
+  if (erroSessao) throw erroSessao;
+  if (!user) throw new Error("Entre na sua conta para acessar o estabelecimento.");
 
-      if (propria) return normalizarEmpresa(propria);
+  const { data: propria, error: erroEstabelecimento } = await supabase
+    .rpc("obter_estabelecimento_do_dono")
+    .maybeSingle();
 
-      const { data: perfil } = await supabase
-        .from("profiles")
-        .select("establishment_id")
-        .eq("id", user.id)
-        .maybeSingle();
+  if (erroEstabelecimento) throw erroEstabelecimento;
+  if (propria) return normalizarEmpresa(propria);
 
-      if (perfil?.establishment_id) {
-        const { data: vinculada } = await supabase
-          .from("establishments")
-          .select("*")
-          .eq("id", perfil.establishment_id)
-          .maybeSingle();
-        if (vinculada) return normalizarEmpresa(vinculada);
-      }
-    }
+  const { data: perfil, error: erroPerfil } = await supabase
+    .from("profiles")
+    .select("establishment_id")
+    .eq("id", user.id)
+    .maybeSingle();
 
-    const { data: primeira } = await supabase
+  if (erroPerfil) throw erroPerfil;
+
+  if (perfil?.establishment_id) {
+    const { data: vinculada, error: erroVinculo } = await supabase
       .from("establishments")
-      .select("*")
-      .order("created_at", { ascending: true })
-      .limit(1)
+      .select(
+        "id, nome, tipo_negocio, endereco, descricao, slug, logo_url, cor_marca, icone_marca, taxa_entrega, ativo",
+      )
+      .eq("id", perfil.establishment_id)
       .maybeSingle();
 
-    if (primeira) return normalizarEmpresa(primeira);
-  } catch {
-    // Fallback silencioso para demonstração local caso o banco ainda não esteja acessível
+    if (erroVinculo) throw erroVinculo;
+    if (vinculada) return normalizarEmpresa(vinculada);
   }
 
-  return EMPRESA_FALLBACK;
+  throw new Error("Nenhum estabelecimento está vinculado a esta conta.");
 }
 
 function normalizarEmpresa(raw: any): EstablishmentRecord {
