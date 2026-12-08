@@ -92,12 +92,6 @@ export function Navbar() {
     </Link>
   );
 
-  const linksEntregador = [
-    { href: "/entregador/disponiveis", icone: "bag", rotulo: "Disponíveis" },
-    { href: "/entregador/viagem", icone: "route", rotulo: "Viagens" },
-    { href: "/entregador/historico", icone: "clock", rotulo: "Histórico" },
-  ];
-
   return (
     <header
       className="demo"
@@ -121,19 +115,7 @@ export function Navbar() {
         {usuario ? (
           <div className="row" style={{ gap: 8 }}>
             {usuario.role === "cliente" ? linkCarrinho : null}
-            {usuario.role === "entregador" ? (
-              linksEntregador.map((link) => (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className="dbtn"
-                  aria-current={pathname.startsWith(link.href) ? "page" : undefined}
-                >
-                  <Icon name={link.icone} size={15} />
-                  <span>{link.rotulo}</span>
-                </Link>
-              ))
-            ) : (
+            {usuario.role !== "entregador" && (
               <Link
                 href={
                   usuario.role === "cliente"
