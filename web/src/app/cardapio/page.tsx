@@ -1,12 +1,11 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { BarraCarrinhoFlutuante } from "@/components/BarraCarrinhoFlutuante";
 import { CardProduto } from "@/components/CardProduto";
-import { DiretorioLojas } from "@/components/DiretorioLojas";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
 import { useCardapio } from "@/hooks/useCardapio";
@@ -16,9 +15,17 @@ import { obterLojaPorId } from "@/services/cardapio";
 import { useCarrinho } from "@/stores/cart-store";
 
 function ConteudoCardapio() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const slugParam = searchParams.get("empresa") || searchParams.get("loja");
-  if (!slugParam) return <DiretorioLojas />;
+
+  useEffect(() => {
+    if (!slugParam) {
+      router.replace("/");
+    }
+  }, [slugParam, router]);
+
+  if (!slugParam) return null;
   return <ConteudoCardapioLoja slugParam={slugParam} />;
 }
 
