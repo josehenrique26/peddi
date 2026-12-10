@@ -17,7 +17,8 @@
 
 ![Prévia do Peddi](preview.png)
 
-🔗 **Veja o sistema no ar:** [josehenrique26.github.io/peddi](https://josehenrique26.github.io/peddi/)
+🔗 **Veja o sistema no ar (Projeto 1.2 — Next.js + Supabase):** [peddi-ten.vercel.app](https://peddi-ten.vercel.app)  
+📐 **Protótipo navegável (Etapa inicial — GitHub Pages):** [josehenrique26.github.io/peddi](https://josehenrique26.github.io/peddi/)
 
 ---
 
@@ -151,7 +152,17 @@ sequenceDiagram
 
 ---
 
-## Páginas / Telas da Aplicação (GitHub Pages)
+## Páginas / Telas da Aplicação
+
+### Aplicação Completa em Produção — Projeto 1.2 (Vercel + Supabase)
+
+- 🚀 **Home / Vitrine de Estabelecimentos:** [https://peddi-ten.vercel.app](https://peddi-ten.vercel.app)
+- 🔑 **Login e Cadastro:** [Entrar (`/login`)](https://peddi-ten.vercel.app/login) · [Criar conta (`/cadastro`)](https://peddi-ten.vercel.app/cadastro)
+- 🛒 **Cliente:** [Cardápio (`/cardapio`)](https://peddi-ten.vercel.app/cardapio) · [Carrinho (`/carrinho`)](https://peddi-ten.vercel.app/carrinho) · [Checkout (`/checkout`)](https://peddi-ten.vercel.app/checkout) · [Meus Pedidos (`/pedidos`)](https://peddi-ten.vercel.app/pedidos)
+- 🏪 **Estabelecimento:** [Dashboard (`/admin/dashboard`)](https://peddi-ten.vercel.app/admin/dashboard) · [Produtos (`/admin/products`)](https://peddi-ten.vercel.app/admin/products) · [Pedidos (`/admin/pedidos`)](https://peddi-ten.vercel.app/admin/pedidos) · [Entregadores (`/admin/entregadores`)](https://peddi-ten.vercel.app/admin/entregadores) · [Configurações (`/admin/config`)](https://peddi-ten.vercel.app/admin/config)
+- 🛵 **Entregador:** [Pedidos Disponíveis (`/entregador/disponiveis`)](https://peddi-ten.vercel.app/entregador/disponiveis) · [Viagem Atual (`/entregador/viagem`)](https://peddi-ten.vercel.app/entregador/viagem)
+
+### Protótipo Estático da Etapa Inicial (GitHub Pages)
 
 **Índice**
 
